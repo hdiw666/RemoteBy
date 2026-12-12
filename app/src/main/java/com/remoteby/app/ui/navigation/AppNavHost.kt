@@ -55,7 +55,8 @@ fun AppNavHost(repository: ConnectionRepository) {
             VncRoute(
                 repository = repository,
                 profileId = id,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onSettings = { navController.navigate(Routes.SETTINGS) }
             )
         }
 
@@ -67,7 +68,8 @@ fun AppNavHost(repository: ConnectionRepository) {
             SshRoute(
                 repository = repository,
                 profileId = id,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onSettings = { navController.navigate(Routes.SETTINGS) }
             )
         }
 
@@ -79,7 +81,8 @@ fun AppNavHost(repository: ConnectionRepository) {
             RdpRoute(
                 repository = repository,
                 profileId = id,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onSettings = { navController.navigate(Routes.SETTINGS) }
             )
         }
     }

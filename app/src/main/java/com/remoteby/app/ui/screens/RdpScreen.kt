@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.Button
@@ -53,7 +54,8 @@ import com.remoteby.app.rdp.RdpViewModel
 fun RdpRoute(
     repository: ConnectionRepository,
     profileId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSettings: () -> Unit = {}
 ) {
     val vm: RdpViewModel = viewModel()
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -61,7 +63,7 @@ fun RdpRoute(
 
     if (profile != null) {
         LaunchedEffect(profile.id) { vm.connect(profile) }
-        RdpScreen(vm = vm, profile = profile, onBack = onBack)
+        RdpScreen(vm = vm, profile = profile, onBack = onBack, onSettings = onSettings)
     } else {
         Scaffold(topBar = { TopAppBar(title = { Text("RDP") }) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -76,7 +78,8 @@ fun RdpRoute(
 fun RdpScreen(
     vm: RdpViewModel,
     profile: ConnectionProfile,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSettings: () -> Unit = {}
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -106,6 +109,9 @@ fun RdpScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "设置")
+                    }
                     IconButton(onClick = { vm.disconnect(); onBack() }) {
                         Icon(Icons.Default.PowerSettingsNew, contentDescription = "断开")
                     }

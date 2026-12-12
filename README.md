@@ -2,6 +2,8 @@
 
 一款 Android 原生 App：手机作为 **VNC 客户端（主控端）** 连接并操控远程桌面，新增 **RDP 远程桌面（Windows RDP）**，同时提供 **SSH 交互式终端** 与 **SFTP 文件管理**。整体采用 Google Material Design 3 设计语言，支持动态取色（Android 12+）与深色/浅色模式。
 
+> ✅ v1.2.0：关于页新增 GitHub 仓库链接；VNC/SSH/RDP 会话页新增设置快捷按钮、主页设置入口去重；**新增「附近 VNC 设备」发现功能**（NSD/mDNS 扫描局域网 `_rfb._tcp` 服务，一键添加连接，移植自 AVNC）。
+>
 > ✅ 已通过 `./gradlew assembleDebug` **完整编译验证**。源码与预编译 APK 已发布到 GitHub：
 > - 仓库：https://github.com/hdiw666/RemoteBy
 > - 预编译版本（arm64 / v7a / universal 三个包）：https://github.com/hdiw666/RemoteBy/releases/latest

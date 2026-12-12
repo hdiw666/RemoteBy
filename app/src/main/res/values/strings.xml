@@ -109,4 +109,14 @@
     <string name="settings_section_about">关于</string>
     <string name="settings_about_title">RemoteBy v1.1.0</string>
     <string name="settings_about_desc">VNC 客户端 + SSH 终端 / SFTP\n基于 Material Design 3 设计</string>
+    <string name="settings_github">GitHub 仓库</string>
+    <string name="settings_github_desc">查看源码、提交问题与下载最新版本</string>
+
+    <!-- 附近设备发现 -->
+    <string name="discovery_title">附近 VNC 设备</string>
+    <string name="discovery_start">搜索</string>
+    <string name="discovery_stop">停止</string>
+    <string name="discovery_searching">正在搜索局域网内的 VNC 服务…</string>
+    <string name="discovery_tip">点击设备即可添加并连接（需设备开启 mDNS 广播，如 RealVNC/TightVNC）</string>
+    <string name="discovery_add">添加</string>
 </resources>

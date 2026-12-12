@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mouse
@@ -68,7 +69,8 @@ private fun parseVncInputMode(value: String): VncInputMode = when (value) {
 fun VncRoute(
     repository: ConnectionRepository,
     profileId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSettings: () -> Unit = {}
 ) {
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -91,7 +93,8 @@ fun VncRoute(
             keyboardMode = settings.vncKeyboardMode,
             inputMode = settings.vncInputMode,
             repository = repository,
-            onBack = onBack
+            onBack = onBack,
+            onSettings = onSettings
         )
     } else {
         Scaffold(topBar = { TopAppBar(title = { Text("VNC") }) }) { padding ->
@@ -114,7 +117,8 @@ fun VncScreen(
     keyboardMode: String,
     inputMode: String,
     repository: ConnectionRepository,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSettings: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -148,6 +152,9 @@ fun VncScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
+                    }
                     IconButton(onClick = { vm.disconnect(); onBack() }) {
                         Icon(Icons.Default.PowerSettingsNew, contentDescription = stringResource(R.string.action_disconnect))
                     }

@@ -3,10 +3,13 @@ package com.remoteby.app.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -17,8 +20,13 @@ import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -32,6 +40,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,11 +53,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.remoteby.app.R
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.data.ConnectionType
+import com.remoteby.app.vnc.VncDiscovery
 import com.remoteby.app.ui.theme.SshTeal
 import com.remoteby.app.ui.theme.VncBlue
 import kotlinx.coroutines.launch
@@ -63,9 +75,18 @@ fun HomeScreen(
 ) {
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ConnectionProfile?>(null) }
+
+    // 附近 VNC 设备发现（mDNS）
+    val discovered by VncDiscovery.servers.collectAsStateWithLifecycle()
+    val discovering by VncDiscovery.isRunning.collectAsStateWithLifecycle()
+
+    DisposableEffect(Unit) {
+        onDispose { VncDiscovery.stop() }
+    }
 
     val vncList = connections.filter { it.type == ConnectionType.VNC }
     val sshList = connections.filter { it.type == ConnectionType.SSH }
@@ -81,11 +102,6 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold
                     )
                 },
-                actions = {
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
-                    }
-                }
             )
         },
         floatingActionButton = {
@@ -119,6 +135,35 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // 附近设备发现（mDNS）
+            item {
+                DiscoveryCard(
+                    running = discovering,
+                    servers = discovered,
+                    onToggle = {
+                        if (discovering) VncDiscovery.stop() else VncDiscovery.start(context)
+                    },
+                    onAdd = { srv ->
+                        val existing = vncList.find { it.host == srv.host && it.port == srv.port }
+                        if (existing != null) {
+                            onOpenVnc(existing.id)
+                        } else {
+                            val id = java.util.UUID.randomUUID().toString()
+                            scope.launch {
+                                repository.save(
+                                    ConnectionProfile.vnc(
+                                        name = srv.name,
+                                        host = srv.host,
+                                        port = srv.port
+                                    ).copy(id = id)
+                                )
+                                onOpenVnc(id)
+                            }
+                        }
+                    }
+                )
+            }
+
             item {
                 SectionHeader(stringResource(R.string.section_vnc), Icons.Default.Computer, VncBlue)
             }
@@ -194,6 +239,74 @@ private fun SectionHeader(title: String, icon: ImageVector, tint: androidx.compo
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 8.dp)
         )
+    }
+}
+
+@Composable
+private fun DiscoveryCard(
+    running: Boolean,
+    servers: List<VncDiscovery.DiscoveredServer>,
+    onToggle: () -> Unit,
+    onAdd: (VncDiscovery.DiscoveredServer) -> Unit
+) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = null,
+                    tint = VncBlue,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    stringResource(R.string.discovery_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 8.dp).weight(1f)
+                )
+                FilledTonalButton(onClick = onToggle) {
+                    Icon(
+                        if (running) Icons.Default.Refresh else Icons.Default.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        stringResource(if (running) R.string.discovery_stop else R.string.discovery_start),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+            }
+            if (running && servers.isEmpty()) {
+                Text(
+                    stringResource(R.string.discovery_searching),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+            servers.forEach { srv ->
+                ListItem(
+                    headlineContent = { Text(srv.name) },
+                    supportingContent = { Text("${srv.host}:${srv.port}") },
+                    leadingContent = {
+                        Icon(Icons.Default.Computer, contentDescription = null, tint = VncBlue)
+                    },
+                    trailingContent = {
+                        FilledTonalButton(onClick = { onAdd(srv) }) {
+                            Text(stringResource(R.string.discovery_add))
+                        }
+                    },
+                    modifier = Modifier.clickable { onAdd(srv) }
+                )
+            }
+            if (!running && servers.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.discovery_tip),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
     }
 }
 

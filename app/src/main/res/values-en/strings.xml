@@ -109,4 +109,14 @@
     <string name="settings_section_about">About</string>
     <string name="settings_about_title">RemoteBy v1.1.0</string>
     <string name="settings_about_desc">VNC client + SSH terminal / SFTP\nBuilt with Material Design 3</string>
+    <string name="settings_github">GitHub repository</string>
+    <string name="settings_github_desc">View source, report issues and download the latest release</string>
+
+    <!-- Nearby device discovery -->
+    <string name="discovery_title">Nearby VNC devices</string>
+    <string name="discovery_start">Search</string>
+    <string name="discovery_stop">Stop</string>
+    <string name="discovery_searching">Searching for VNC services on the LAN…</string>
+    <string name="discovery_tip">Tap a device to add and connect (requires mDNS advertising, e.g. RealVNC/TightVNC)</string>
+    <string name="discovery_add">Add</string>
 </resources>

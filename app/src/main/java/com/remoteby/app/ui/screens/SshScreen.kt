@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -84,7 +85,8 @@ import com.remoteby.app.ui.theme.TerminalFonts
 fun SshRoute(
     repository: ConnectionRepository,
     profileId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSettings: () -> Unit = {}
 ) {
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -105,7 +107,7 @@ fun SshRoute(
         LaunchedEffect(profile.id) {
             vm.connect(profile)
         }
-        SshScreen(vm = vm, profile = profile, settings = settings, onBack = onBack)
+        SshScreen(vm = vm, profile = profile, settings = settings, onBack = onBack, onSettings = onSettings)
     } else {
         Scaffold(topBar = { TopAppBar(title = { Text("SSH") }) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -121,7 +123,7 @@ fun SshRoute(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSettings, onBack: () -> Unit) {
+fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSettings, onBack: () -> Unit, onSettings: () -> Unit = {}) {
     var tab by remember { mutableIntStateOf(0) }
     val state by vm.state.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -145,6 +147,9 @@ fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSetting
                     }
                 },
                 actions = {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
+                    }
                     IconButton(onClick = { vm.disconnect(); onBack() }) {
                         Icon(Icons.Default.PowerSettingsNew, contentDescription = stringResource(R.string.action_disconnect))
                     }

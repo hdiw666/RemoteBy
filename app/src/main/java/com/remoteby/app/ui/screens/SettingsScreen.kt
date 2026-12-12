@@ -1,6 +1,8 @@
 package com.remoteby.app.ui.screens
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
@@ -156,6 +159,19 @@ fun SettingsScreen(
                     headlineContent = { Text(stringResource(R.string.settings_about_title)) },
                     supportingContent = { Text(stringResource(R.string.settings_about_desc)) },
                     leadingContent = { Icon(Icons.Default.Info, contentDescription = null) }
+                )
+            }
+            item {
+                val githubUrl = "https://github.com/hdiw666/RemoteBy"
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_github)) },
+                    supportingContent = { Text(stringResource(R.string.settings_github_desc)) },
+                    leadingContent = { Icon(Icons.Default.Code, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(githubUrl)))
+                        }
+                    }
                 )
             }
         }

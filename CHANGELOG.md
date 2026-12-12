@@ -1,6 +1,6 @@
 # 更新日志（Changelog）
 
-本项目版本变更记录。预编译 APK 下载地址见 [Releases 仓库](https://github.com/hdiw666/RemoteBy-Releases)。
+本项目版本变更记录。预编译 APK 下载地址：[GitHub Releases 仓库](https://github.com/hdiw666/RemoteBy-Releases) · [Gitee Releases 仓库](https://gitee.com/hdiw666/RemoteBy-Releases)
 
 ---
 

@@ -1,0 +1,48 @@
+# 更新日志（Changelog）
+
+本项目版本变更记录。预编译 APK 下载地址见 [Releases 仓库](https://github.com/hdiw666/RemoteBy-Releases)。
+
+---
+
+## v1.3.6（versionCode 10）
+
+- **修复独立触摸板无响应**：触摸板手势由双 `pointerInput`（drag/tap 争抢事件）改为原生 `View + GestureDetector` 统一处理，滑动/轻点/长按/双击均可靠生效（VNC、RDP 同步受益）。
+- **画板滑动模式方向取反**：VNC「画板滑动」相对位移方向反转，改为手指滑动方向即画面跟手方向。
+- 采用 **GPL-3.0-or-later** 协议并附完整 LICENSE。
+- 预编译 APK 迁移至独立 Releases 仓库（Git LFS），主仓库不再内嵌二进制。
+
+## v1.3.5（versionCode 9）
+
+- 高级功能与外观改进：剪贴板同步、截图、屏幕常亮；动态取色不可用时支持手动取色；设置页主菜单底部导航；虚拟键盘栏 UI 统一；多更新源（GitHub/Gitee）切换；关于页 Gitee 仓库跳转。
+
+## v1.3.4（versionCode 8）
+
+- 原生输入法桥接（`ImeBridge`）修复中文九宫格"打不出字"：改用原生透明 `EditText` + 自定义 `InputConnection`，支持组合上屏、退格、回车。
+- VNC 独立触摸板区域；RDP 同步 VNC 快捷键菜单/鼠标菜单/键盘布局；参考 ConnectBot / YukiSSH 实现 SSH 输入。
+
+## v1.3.3（versionCode 7）
+
+- 修复 VNC 系统输入法退格/回车/组合输入中断：按输入法组合状态区分，退格映射远端 BackSpace、回车映射 Return；英文数字一致。
+
+## v1.3.2
+
+- 修复 VNC 隐藏输入框边框露出（改用完全透明的输入法桥接）。
+
+## v1.3.1
+
+- 双 flavor 构建：arm64 minSdk 23（so 不压缩、省空间），v7a minSdk 21（兼容老机）。
+- VNC 移除底部输入框，改为「弹出输入法键盘」按钮（折叠模式可用）。
+
+## v1.3.0
+
+- 修复关于页版本号硬编码（读取 BuildConfig）。
+- 新增自动检查更新（GitHub/Gitee 多源）；minSdk 降至 21。
+
+## v1.2.0
+
+- 关于页新增 GitHub 仓库链接；VNC/SSH/RDP 会话页新增设置按钮，主页设置只留一个。
+- 新增「附近设备」搜索（AVNC NSD/mDNS 扫描 `_rfb._tcp`）。
+
+## 早期版本
+
+- v1.1.0 / v1.0.0：初始版本，VNC + SSH + SFTP，Material Design 3，SSH 隧道等基础能力。

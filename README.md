@@ -11,8 +11,7 @@
 
 一款 Android 原生 App：手机作为 **VNC 客户端（主控端）** 连接并操控远程桌面，新增 **RDP 远程桌面（Windows RDP）**，同时提供 **SSH 交互式终端** 与 **SFTP 文件管理**。整体采用 Google Material Design 3 设计语言，支持动态取色（Android 12+）与深色/浅色模式。
 
-> ✅ 源码与预编译 APK（arm64 / v7a / universal）已发布，版本记录请见 **[GitHub Releases](https://github.com/hdiw666/RemoteBy/releases/latest)**。
-> 📦 APK 下载：[GitHub releases/](https://github.com/hdiw666/RemoteBy/tree/main/releases) · [Gitee releases/](https://gitee.com/hdiw666/RemoteBy/tree/master/releases) · ABI 支持 `arm64-v8a`（推荐）与 `armeabi-v7a`（v7a 32 位）。
+> 📦 预编译 APK（arm64 / v7a / universal）见 **[Releases 仓库](https://github.com/hdiw666/RemoteBy-Releases)**，📜 版本变更见 **[CHANGELOG.md](CHANGELOG.md)**。
 
 ---
 

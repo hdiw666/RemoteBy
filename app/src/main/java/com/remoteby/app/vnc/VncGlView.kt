@@ -240,10 +240,12 @@ class VncGlView @JvmOverloads constructor(
                     VncInputMode.TOUCHPAD -> {
                         // 相对位移：按显示缩放折算为远端像素，先更新本地光标渲染再发事件。
                         // 用累计浮点残差，避免小位移被 toInt() 截断导致“没反应”。
+                        // 方向取反：手指往右滑 → 画面内容往右跟手（等价于指针往左移），
+                        // 符合“拖动画面”的直觉；如需指针对称跟随，把下面的负号去掉即可。
                         val scale = currentScale()
                         if (scale > 0f) {
-                            accumX += dx / scale
-                            accumY += dy / scale
+                            accumX += -dx / scale
+                            accumY += -dy / scale
                             val stepX = accumX.toInt()
                             val stepY = accumY.toInt()
                             if (stepX != 0 || stepY != 0) {

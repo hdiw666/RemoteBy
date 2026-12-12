@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Keyboard
@@ -25,7 +27,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -296,9 +297,9 @@ fun VncScreen(
                     })
                 }
 
-                // 隐藏输入框：不占据可见空间，仅用于接收系统软键盘输入并即时发往远端。
+                // 隐藏输入框：完全透明、无边框，仅用于接收系统软键盘输入并即时发往远端。
                 // 点击上方「键盘」按钮时请求焦点并弹出软键盘，折叠状态下同样可用。
-                OutlinedTextField(
+                BasicTextField(
                     value = inputText,
                     onValueChange = { newText ->
                         // 输入即发送：把本次新增的字符立即发到远端，然后清空输入框。
@@ -307,10 +308,10 @@ fun VncScreen(
                         if (added.isNotEmpty()) vm.sendText(added)
                         inputText = ""
                     },
-                    label = null,
                     singleLine = true,
                     modifier = Modifier
                         .size(1.dp)
+                        .alpha(0f)
                         .focusRequester(textFocusRequester),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(

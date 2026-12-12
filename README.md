@@ -11,21 +11,7 @@
 
 一款 Android 原生 App：手机作为 **VNC 客户端（主控端）** 连接并操控远程桌面，新增 **RDP 远程桌面（Windows RDP）**，同时提供 **SSH 交互式终端** 与 **SFTP 文件管理**。整体采用 Google Material Design 3 设计语言，支持动态取色（Android 12+）与深色/浅色模式。
 
-> ✅ v1.3.3：修复 VNC 系统键盘输入法——按输入法组合状态区分「拼音组合中/已上屏」，避免逐字母误发与打断输入法；退格映射为远端 BackSpace，回车键映射为远端回车（KEY_RETURN）。中英文/数字输入、退格、回车均可用。
->
-> ✅ v1.3.2：修复 VNC 隐藏输入框边框露出的问题（改用完全透明的 BasicTextField）。
->
-> ✅ v1.3.1：改为**双 flavor 构建**——arm64 包 minSdk 23 且 so 不压缩（安装后省空间、加载快），v7a 包 minSdk 21 兼容 Android 5–7 老机；VNC 移除底部输入框，改为**「弹出输入法键盘」按钮**（折叠键盘时也可用，输入仍是即时发送）。
->
-> ✅ v1.3.0：修复关于页版本号硬编码（改为读取 BuildConfig 动态版本）；**新增自动检查更新**（GitHub Releases API，发现新版本弹窗提示并跳转下载）；**minSdk 降到 21**（Android 5.0，VNC/RDP 运行库最低支持版本，v7a 老设备可安装）。
->
-> ✅ v1.2.0：关于页新增 GitHub 仓库链接；VNC/SSH/RDP 会话页新增设置快捷按钮、主页设置入口去重；**新增「附近 VNC 设备」发现功能**（NSD/mDNS 扫描局域网 `_rfb._tcp` 服务，一键添加连接，移植自 AVNC）。
->
-> ✅ 已通过 `./gradlew assembleDebug` **完整编译验证**。源码与预编译 APK 已发布到 GitHub：
-> - 仓库：https://github.com/hdiw666/RemoteBy
-> - 预编译版本（arm64 / v7a / universal 三个包）：https://github.com/hdiw666/RemoteBy/releases/latest
->
-> ABI 支持：`arm64-v8a`（推荐）、`armeabi-v7a`（v7a 32 位），两套 native 库（VNC + RDP）均齐全。
+> ✅ 源码与预编译 APK（arm64 / v7a / universal）已发布，版本记录与下载请见 **[GitHub Releases](https://github.com/hdiw666/RemoteBy/releases/latest)**。ABI 支持 `arm64-v8a`（推荐）与 `armeabi-v7a`（v7a 32 位）。
 
 ---
 
@@ -243,4 +229,8 @@ cd preview && python3 -m http.server 8899
 
 ---
 
-**License**：仅供学习交流。
+## License
+
+本项目采用 **GNU General Public License v3.0 or later (GPL-3.0-or-later)** 开源，详见 [LICENSE](LICENSE) 文件。
+
+> ⚠️ **合规说明**：本项目包含 VNC 内核 AVNC（GPLv3）等 GPL 组件，因此整体必须以 GPLv3 兼容方式分发。任何再分发（尤其闭源/商业分发）都须遵守 GPLv3 的开源义务。

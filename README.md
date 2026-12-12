@@ -2,7 +2,11 @@
 
 一款 Android 原生 App：手机作为 **VNC 客户端（主控端）** 连接并操控远程桌面，新增 **RDP 远程桌面（Windows RDP）**，同时提供 **SSH 交互式终端** 与 **SFTP 文件管理**。整体采用 Google Material Design 3 设计语言，支持动态取色（Android 12+）与深色/浅色模式。
 
-> ✅ 本项目已在沙箱中通过 `./gradlew clean assembleDebug` **完整编译验证**，产出 `app-debug.apk`（含 VNC 与 RDP 两套 native 库）。
+> ✅ 已通过 `./gradlew assembleDebug` **完整编译验证**。源码与预编译 APK 已发布到 GitHub：
+> - 仓库：https://github.com/hdiw666/RemoteBy
+> - 预编译版本（arm64 / v7a / universal 三个包）：https://github.com/hdiw666/RemoteBy/releases/latest
+>
+> ABI 支持：`arm64-v8a`（推荐）、`armeabi-v7a`（v7a 32 位），两套 native 库（VNC + RDP）均齐全。
 
 ---
 
@@ -102,7 +106,10 @@ sdk.dir=/你的/实际/sdk/路径
 ```bash
 cd RemoteBy
 ./gradlew assembleDebug
-# APK 输出：app/build/outputs/apk/debug/app-debug.apk
+# 启用 ABI split，同时产出三个包：
+#   app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+#   app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk   (v7a)
+#   app/build/outputs/apk/debug/app-universal-debug.apk
 ```
 
 首次编译会下载 Gradle 8.7 与依赖，需要几分钟。国内网络可在 `settings.gradle.kts` 的仓库列表中保留腾讯云镜像（已配置）。
@@ -110,7 +117,10 @@ cd RemoteBy
 ### 4. 安装到手机
 
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+# 64 位 ARM（推荐）
+adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+# 32 位 ARM（v7a）
+adb install -r app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
 ```
 
 ## 五、使用说明

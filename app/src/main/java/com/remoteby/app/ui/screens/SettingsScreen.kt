@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Image
@@ -58,6 +63,7 @@ import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.ui.theme.ManualThemes
 import com.remoteby.app.ui.theme.TerminalFonts
+import com.remoteby.app.util.AppLogger
 import com.remoteby.app.util.LocaleManager
 import com.remoteby.app.util.UpdateChecker
 import com.remoteby.app.util.UpdateResult
@@ -82,6 +88,8 @@ fun SettingsScreen(
     var showQualityDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showUpdateSourceDialog by remember { mutableStateOf(false) }
+    var showLogDialog by remember { mutableStateOf(false) }
+    var showClearLogConfirm by remember { mutableStateOf(false) }
 
     // 自动更新检测
     var checking by remember { mutableStateOf(false) }
@@ -202,6 +210,40 @@ fun SettingsScreen(
                             onCheckedChange = { scope.launch { repository.setSshDebugLog(it) } }
                         )
                     }
+                )
+            }
+
+            // 日志与诊断
+            item { SectionLabel("日志与诊断") }
+            item {
+                ListItem(
+                    headlineContent = { Text("查看运行日志") },
+                    supportingContent = { Text("实时查看所有功能的运行记录") },
+                    leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
+                    modifier = Modifier.clickable { showLogDialog = true }
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text("导出日志") },
+                    supportingContent = { Text("分享日志文件用于问题排查") },
+                    leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        val intent = AppLogger.buildShareIntent(context)
+                        if (intent != null) {
+                            context.startActivity(Intent.createChooser(intent, "导出日志"))
+                        } else {
+                            android.widget.Toast.makeText(context, "暂无日志", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text("清空日志") },
+                    supportingContent = { Text("删除全部已记录日志") },
+                    leadingContent = { Icon(Icons.Default.Delete, contentDescription = null) },
+                    modifier = Modifier.clickable { showClearLogConfirm = true }
                 )
             }
 
@@ -421,6 +463,76 @@ fun SettingsScreen(
             }
         )
     }
+
+    // 日志查看对话框
+    if (showLogDialog) {
+        LogViewerDialog(
+            onDismiss = { showLogDialog = false },
+            onExport = {
+                val intent = AppLogger.buildShareIntent(context)
+                if (intent != null) context.startActivity(Intent.createChooser(intent, "导出日志"))
+            },
+            onClear = { showClearLogConfirm = true }
+        )
+    }
+
+    // 清空日志确认
+    if (showClearLogConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearLogConfirm = false },
+            title = { Text("清空日志") },
+            text = { Text("确定删除全部运行日志吗？此操作不可撤销。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    AppLogger.clear()
+                    showClearLogConfirm = false
+                    android.widget.Toast.makeText(context, "日志已清空", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("清空") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearLogConfirm = false }) { Text("取消") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun LogViewerDialog(
+    onDismiss: () -> Unit,
+    onExport: () -> Unit,
+    onClear: () -> Unit
+) {
+    val logs by AppLogger.logs.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("运行日志（${logs.size} 条）") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(320.dp)
+            ) {
+                if (logs.isEmpty()) {
+                    item { Text("暂无日志", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                } else {
+                    items(logs.size) { i ->
+                        Text(
+                            logs[logs.size - 1 - i],
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = onClear) { Text("清空") }
+                TextButton(onClick = onExport) { Text("导出") }
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+        }
+    )
 }
 
 @Composable

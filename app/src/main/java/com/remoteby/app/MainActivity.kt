@@ -15,6 +15,7 @@ import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.ui.navigation.AppNavHost
 import com.remoteby.app.ui.theme.RemoteByTheme
+import com.remoteby.app.util.AppLogger
 import com.remoteby.app.util.LocaleManager
 
 class MainActivity : ComponentActivity() {
@@ -28,6 +29,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLogger.init(applicationContext)
+        AppLogger.i("MainActivity", "onCreate")
         setContent {
             val settings by repository.settings.collectAsStateWithLifecycle(
                 initialValue = AppSettings()

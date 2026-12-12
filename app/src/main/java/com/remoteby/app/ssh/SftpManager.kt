@@ -3,6 +3,7 @@ package com.remoteby.app.ssh
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.Session
 import com.jcraft.jsch.SftpException
+import com.remoteby.app.util.AppLogger
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -20,9 +21,14 @@ class SftpManager(private val session: Session) {
     private var channel: ChannelSftp? = null
 
     fun connect() {
-        val ch = session.openChannel("sftp") as ChannelSftp
-        ch.connect(10_000)
-        channel = ch
+        try {
+            val ch = session.openChannel("sftp") as ChannelSftp
+            ch.connect(10_000)
+            channel = ch
+            AppLogger.i("SFTP", "SFTP 通道已连接")
+        } catch (e: Exception) {
+            AppLogger.e("SFTP", "SFTP 连接失败", e)
+        }
     }
 
     /** SFTP 会话的真实起始目录（JSch 不展开 "~"，须用 pwd() 获取）。 */
@@ -63,27 +69,53 @@ class SftpManager(private val session: Session) {
     }
 
     fun download(remotePath: String, target: OutputStream) {
-        val ch = channel ?: return
-        val input: InputStream = ch.get(remotePath)
-        input.use { it.copyTo(target) }
+        val ch = channel ?: run { AppLogger.w("SFTP", "下载失败：通道未连接 $remotePath"); return }
+        try {
+            val input: InputStream = ch.get(remotePath)
+            var bytes = 0L
+            input.use { bytes = it.copyTo(target) }
+            AppLogger.i("SFTP", "下载完成 $remotePath ($bytes 字节)")
+        } catch (e: Exception) {
+            AppLogger.e("SFTP", "下载失败 $remotePath", e)
+        }
     }
 
     fun upload(source: InputStream, remotePath: String) {
-        val ch = channel ?: return
-        source.use { ch.put(it, remotePath) }
+        val ch = channel ?: run { AppLogger.w("SFTP", "上传失败：通道未连接 $remotePath"); return }
+        try {
+            source.use { ch.put(it, remotePath) }
+            AppLogger.i("SFTP", "上传完成 $remotePath")
+        } catch (e: Exception) {
+            AppLogger.e("SFTP", "上传失败 $remotePath", e)
+        }
     }
 
     fun mkdir(path: String) {
-        channel?.mkdir(path)
+        try {
+            channel?.mkdir(path)
+            AppLogger.i("SFTP", "创建目录 $path")
+        } catch (e: Exception) {
+            AppLogger.e("SFTP", "创建目录失败 $path", e)
+        }
     }
 
     fun delete(path: String, isDirectory: Boolean) {
-        val ch = channel ?: return
-        if (isDirectory) ch.rmdir(path) else ch.rm(path)
+        val ch = channel ?: run { AppLogger.w("SFTP", "删除失败：通道未连接 $path"); return }
+        try {
+            if (isDirectory) ch.rmdir(path) else ch.rm(path)
+            AppLogger.i("SFTP", "删除${if (isDirectory) "目录" else "文件"} $path")
+        } catch (e: Exception) {
+            AppLogger.e("SFTP", "删除失败 $path", e)
+        }
     }
 
     fun rename(from: String, to: String) {
-        channel?.rename(from, to)
+        try {
+            channel?.rename(from, to)
+            AppLogger.i("SFTP", "重命名 $from -> $to")
+        } catch (e: Exception) {
+            AppLogger.e("SFTP", "重命名失败 $from -> $to", e)
+        }
     }
 
     fun disconnect() {

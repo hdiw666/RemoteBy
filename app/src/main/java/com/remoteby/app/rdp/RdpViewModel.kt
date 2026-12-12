@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import com.remoteby.app.data.ConnectionProfile
+import com.remoteby.app.util.AppLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,10 +32,12 @@ class RdpViewModel(app: Application) : AndroidViewModel(app) {
 
     private val listener = object : RdpEngine.Listener {
         override fun onState(state: RdpState, message: String) {
+            AppLogger.i("RDP", "状态=$state $message")
             _state.value = state
             if (message.isNotBlank()) _message.value = message
         }
         override fun onFrameSize(width: Int, height: Int) {
+            AppLogger.i("RDP", "帧尺寸 ${width}x${height}")
             _frameW.value = width
             _frameH.value = height
         }
@@ -47,6 +50,7 @@ class RdpViewModel(app: Application) : AndroidViewModel(app) {
     val remoteClipboard: StateFlow<String> = _remoteClipboard.asStateFlow()
 
     fun connect(profile: ConnectionProfile) {
+        AppLogger.i("RDP", "connect: ${profile.host}:${profile.port} user=${profile.username}")
         disconnect()
         val eng = RdpEngine(getApplication(), profile.host, profile.port, profile.username, profile.password, listener)
         engine = eng

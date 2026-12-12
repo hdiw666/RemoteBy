@@ -5,6 +5,7 @@ import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
 import com.jcraft.jsch.UserInfo
 import com.remoteby.app.data.ConnectionProfile
+import com.remoteby.app.util.AppLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,9 +44,13 @@ class SshManager(private val profile: ConnectionProfile) {
         private set
     /** 连接成功回调，用于让 ViewModel 应用隧道配置 */
     var onConnected: ((Session) -> Unit)? = null
-    /** 诊断日志回调（由 ViewModel 注入，仅调试开关打开时记录） */
+    /** 诊断日志回调（由 ViewModel 注入，仅调试开关打开时记录到终端面板） */
     var onLog: ((String) -> Unit)? = null
-    private fun log(msg: String) { onLog?.invoke(msg) }
+    /** SSH 模块日志统一落盘到全局日志（不受调试开关影响，便于事后导出排查） */
+    private fun log(msg: String) {
+        AppLogger.i("SSH", msg)
+        onLog?.invoke(msg)
+    }
 
     fun connect(cols: Int, rows: Int) {
         _state.value = SshState.CONNECTING

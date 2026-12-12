@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.remoteby.app.util.AppLogger
 import kotlin.math.abs
 
 /**
@@ -89,6 +90,8 @@ private class TouchpadNativeView(context: Context) : View(context) {
     private var lastX = 0f
     private var lastY = 0f
     private var moved = false
+    private var lastLog = 0L
+    private var hasDown = false
 
     private val gestureDetector = GestureDetector(context,
         object : GestureDetector.SimpleOnGestureListener() {
@@ -115,6 +118,8 @@ private class TouchpadNativeView(context: Context) : View(context) {
                 lastY = event.y
                 moved = false
                 isPressed = true
+                hasDown = true
+                AppLogger.d("VNC-触摸板", "原生触摸区: ACTION_DOWN (${event.x},${event.y})")
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - lastX
@@ -123,8 +128,19 @@ private class TouchpadNativeView(context: Context) : View(context) {
                 if (moved) onMove(dx * sensitivity, dy * sensitivity)
                 lastX = event.x
                 lastY = event.y
+                val now = System.currentTimeMillis()
+                if (now - lastLog > 700) {
+                    lastLog = now
+                    AppLogger.d("VNC-触摸板", "原生触摸区: ACTION_MOVE dx=$dx dy=$dy moved=$moved sensitivity=$sensitivity")
+                }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> isPressed = false
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                isPressed = false
+                if (hasDown) {
+                    AppLogger.d("VNC-触摸板", "原生触摸区: ACTION_${if (event.actionMasked == MotionEvent.ACTION_UP) "UP" else "CANCEL"} moved=$moved")
+                    hasDown = false
+                }
+            }
         }
         return true
     }

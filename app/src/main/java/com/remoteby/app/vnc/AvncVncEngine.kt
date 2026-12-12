@@ -3,6 +3,7 @@ package com.remoteby.app.vnc
 import android.util.Log
 import com.gaurav.avnc.vnc.UserCredential
 import com.gaurav.avnc.vnc.VncClient
+import com.remoteby.app.util.AppLogger
 import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -58,6 +59,7 @@ class AvncVncEngine(
                 c.configure(0, true, quality.coerceIn(0, 9), false)
                 listener.onState(VncState.CONNECTING, "正在握手 $host:$port")
                 c.connect(host, port)
+                AppLogger.i("VNC", "native 握手完成 connected=${c.connected}")
                 listener.onState(VncState.CONNECTED, "已连接 $host:$port")
                 // 主动请求首帧：部分服务端不会在握手后主动推送，需显式请求才会出画面
                 try { c.refreshFrameBuffer() } catch (_: Throwable) {}
@@ -67,6 +69,7 @@ class AvncVncEngine(
             } catch (t: Throwable) {
                 if (running.get()) {
                     Log.e(TAG, "VNC 会话异常", t)
+                    AppLogger.e("VNC", "native 会话异常: ${friendlyError(t)}", t)
                     listener.onState(VncState.ERROR, friendlyError(t))
                 }
             } finally {
@@ -93,7 +96,14 @@ class AvncVncEngine(
     }
 
     fun sendPointer(x: Int, y: Int, mask: Int) {
-        try { client?.sendPointerEvent(x, y, mask) } catch (_: Throwable) {}
+        val c = client
+        if (c == null) { AppLogger.w("VNC-指针", "sendPointer: client 为 null，丢弃"); return }
+        try {
+            c.sendPointerEvent(x, y, mask)
+            AppLogger.d("VNC-指针", "native sendPointerEvent x=$x y=$y mask=$mask connected=${c.connected}")
+        } catch (t: Throwable) {
+            AppLogger.e("VNC-指针", "native sendPointerEvent 异常", t)
+        }
     }
 
     /** 仅更新客户端指针位置（不发网络事件），用于触摸板滑动时立即渲染光标 */

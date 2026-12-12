@@ -50,6 +50,7 @@ object UpdateChecker {
         val source = UpdateSource.of(sourceId)
         val api = if (source == UpdateSource.GITEE) GITEE_API else GH_API
         val fallbackUrl = if (source == UpdateSource.GITEE) GITEE_FALLBACK else GH_FALLBACK
+        AppLogger.i("更新", "检查更新 current=$currentVersion source=${source.label}")
 
         return withContext(Dispatchers.IO) {
             var conn: HttpURLConnection? = null
@@ -77,11 +78,14 @@ object UpdateChecker {
                         "$fallbackUrl/tag/${release.tag_name.ifBlank { "v$latest" }}"
                     }
                     val notes = release.body.ifBlank { release.description }
+                    AppLogger.i("更新", "发现新版本 $latest")
                     UpdateResult.Available(latest, url, notes, source.label)
                 } else {
+                    AppLogger.i("更新", "已是最新版本 $latest")
                     UpdateResult.UpToDate
                 }
             } catch (e: Exception) {
+                AppLogger.e("更新", "检查失败", e)
                 UpdateResult.Failed(e.message ?: e.javaClass.simpleName)
             } finally {
                 conn?.disconnect()

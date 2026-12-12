@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.remoteby.app.util.AppLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,6 +100,7 @@ object VncDiscovery {
             started = true
             startRequested = false
             _isRunning.value = true
+            AppLogger.i("发现", "附近设备发现已启动")
             @Suppress("DEPRECATION")
             multicastLock = wifiManager?.createMulticastLock(TAG)?.also {
                 runCatching { it.acquire() }
@@ -130,6 +132,7 @@ object VncDiscovery {
             val host = info.host?.hostAddress
             if (!host.isNullOrBlank()) {
                 resolved.add(DiscoveredServer(info.serviceName, host, info.port))
+                AppLogger.i("发现", "发现设备 ${info.serviceName} $host:${info.port}")
                 post()
             }
         }
@@ -154,6 +157,7 @@ object VncDiscovery {
         override fun onServiceLost(serviceInfo: NsdServiceInfo) = impl.onServiceLost(serviceInfo)
         override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {
             Log.e(TAG, "start discovery failed [E: $errorCode]")
+            AppLogger.w("发现", "启动发现失败 errorCode=$errorCode")
             impl.onStartFailed()
         }
         override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) {

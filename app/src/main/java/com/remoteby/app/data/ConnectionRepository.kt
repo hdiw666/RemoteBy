@@ -1,6 +1,7 @@
 package com.remoteby.app.data
 
 import android.content.Context
+import com.remoteby.app.util.AppLogger
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -64,6 +65,7 @@ class ConnectionRepository(private val context: Context) {
     }
 
     suspend fun save(profile: ConnectionProfile) {
+        AppLogger.i("连接", "保存连接 ${profile.type} ${profile.name} (${profile.host}:${profile.port})")
         context.appDataStore.edit { prefs ->
             val current = runCatching {
                 json.decodeFromString<List<ConnectionProfile>>(prefs[profilesKey] ?: "[]")
@@ -74,6 +76,7 @@ class ConnectionRepository(private val context: Context) {
     }
 
     suspend fun delete(id: String) {
+        AppLogger.i("连接", "删除连接 id=$id")
         context.appDataStore.edit { prefs ->
             val current = runCatching {
                 json.decodeFromString<List<ConnectionProfile>>(prefs[profilesKey] ?: "[]")

@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import com.gaurav.avnc.ui.vnc.gl.Frame
 import com.gaurav.avnc.ui.vnc.gl.Program
+import com.remoteby.app.util.AppLogger
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.min
@@ -67,6 +68,9 @@ class VncGlView @JvmOverloads constructor(
     /** 触摸板相对位移的亚像素残差，避免小滑动被整数截断 */
     private var accumX = 0f
     private var accumY = 0f
+    /** TRACKPAD 模式的 ignore 是否已应用（engine 异步建立，需首帧兜底补设） */
+    private var trackpadIgnoreApplied = false
+    private var touchLogThrottle = 0L
 
     private val scaleDetector = ScaleGestureDetector(context,
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -121,13 +125,19 @@ class VncGlView @JvmOverloads constructor(
     }
 
     fun setInputMode(mode: VncInputMode) {
+        AppLogger.i("VNC-触摸板", "setInputMode: $inputMode -> $mode frame=${frameW}x${frameH} engine=${engineProvider() != null}")
         if (mode != inputMode) {
             // 离开相对模式时务必关闭“忽略服务端指针”，否则绝对模式光标会被冻结
             if (inputMode == VncInputMode.TOUCHPAD || inputMode == VncInputMode.TRACKPAD) {
                 engineProvider()?.setIgnoreServerPointer(false)
             }
+            trackpadIgnoreApplied = false
             // 进入独立触摸板模式：忽略服务端指针回传，由触摸板区独占控制光标
-            if (mode == VncInputMode.TRACKPAD) engineProvider()?.setIgnoreServerPointer(true)
+            if (mode == VncInputMode.TRACKPAD) {
+                val eng = engineProvider()
+                if (eng != null) { eng.setIgnoreServerPointer(true); trackpadIgnoreApplied = true }
+                else AppLogger.w("VNC-触摸板", "setInputMode: 进入 TRACKPAD 但 engine 为 null，等待首帧兜底补设")
+            }
         }
         inputMode = mode
         accumX = 0f
@@ -145,13 +155,24 @@ class VncGlView @JvmOverloads constructor(
      * 复用相对模式的亚像素残差与边界约束，保证手感与画面内滑动一致。
      */
     fun movePointerRelative(dx: Float, dy: Float) {
+        val eng = engineProvider()
         val scale = currentScale()
-        if (scale <= 0f) return
+        val now = System.currentTimeMillis()
+        // 高频路径：每 400ms 最多记一条，避免刷屏；但异常（无 engine/无监听）始终记录
+        val throttled = now - touchLogThrottle > 400
+        if (throttled) touchLogThrottle = now
+        if (scale <= 0f) {
+            AppLogger.w("VNC-触摸板", "movePointerRelative: scale<=0 丢弃 dx=$dx dy=$dy frame=${frameW}x${frameH}")
+            return
+        }
         accumX += dx / scale
         accumY += dy / scale
         val stepX = accumX.toInt()
         val stepY = accumY.toInt()
-        if (stepX == 0 && stepY == 0) return
+        if (stepX == 0 && stepY == 0) {
+            if (throttled) AppLogger.d("VNC-触摸板", "movePointerRelative: 亚像素累积中 dx=$dx dy=$dy accum=$accumX,$accumY")
+            return
+        }
         accumX -= stepX
         accumY -= stepY
         virtualX = (virtualX + stepX).coerceIn(0, (frameW - 1).coerceAtLeast(0))
@@ -159,11 +180,29 @@ class VncGlView @JvmOverloads constructor(
         // 关键：movePointer 只更新 native 内部坐标与本地光标渲染，并向 observer 报告，
         // 但绝不向 VNC 服务端发包（见 VncClient.moveClientPointer 注释）。
         // 必须再发一次 mask=0 的 PointerEvent，远端光标才会真正移动。
-        engineProvider()?.movePointer(virtualX, virtualY)
-        pointerListener?.invoke(virtualX, virtualY, 0)
+        eng?.movePointer(virtualX, virtualY)
+        val listener = pointerListener
+        if (listener == null) {
+            AppLogger.e("VNC-触摸板", "movePointerRelative: !! pointerListener 为 null，无法发包")
+        } else {
+            listener.invoke(virtualX, virtualY, 0)
+        }
+        if (throttled) AppLogger.i("VNC-触摸板",
+            "movePointerRelative: dx=$dx dy=$dy scale=$scale step=$stepX,$stepY => ($virtualX,$virtualY) engine=${eng != null} listener=${listener != null}")
     }
 
     fun notifyFrameUpdated() {
+        // 首帧兜底：TRACKPAD 模式下若进入时 engine 尚未建立，这里补设 ignore 并居中指针
+        if (inputMode == VncInputMode.TRACKPAD && !trackpadIgnoreApplied) {
+            val eng = engineProvider()
+            if (eng != null && frameW > 0 && frameH > 0) {
+                eng.setIgnoreServerPointer(true)
+                virtualX = frameW / 2
+                virtualY = frameH / 2
+                trackpadIgnoreApplied = true
+                AppLogger.i("VNC-触摸板", "首帧兜底: 已补设 ignoreServerPointer=true，指针居中 ($virtualX,$virtualY)")
+            }
+        }
         requestRender()
     }
 

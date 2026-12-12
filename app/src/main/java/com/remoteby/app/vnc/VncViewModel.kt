@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.ssh.VncSshTunnel
+import com.remoteby.app.util.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,11 +33,13 @@ class VncViewModel : ViewModel() {
 
     private val listener = object : AvncVncEngine.Listener {
         override fun onState(state: VncState, message: String) {
+            AppLogger.i("VNC", "状态=$state $message")
             _state.value = state
             if (message.isNotBlank()) _message.value = message
         }
 
         override fun onFrameSize(width: Int, height: Int) {
+            AppLogger.i("VNC", "帧尺寸 ${width}x${height}")
             _frameW.value = width
             _frameH.value = height
         }
@@ -61,6 +64,7 @@ class VncViewModel : ViewModel() {
      * VNC 客户端改连 127.0.0.1:<隧道端口>，实现“VNC over SSH 隧道”。
      */
     fun connect(profile: ConnectionProfile, quality: Int, sshProfile: ConnectionProfile? = null) {
+        AppLogger.i("VNC", "connect: ${profile.host}:${profile.port} quality=$quality viaSsh=${sshProfile != null}")
         disconnect()
         if (sshProfile == null) {
             startEngine(profile.host, profile.port, profile.password, quality)
@@ -73,11 +77,13 @@ class VncViewModel : ViewModel() {
                 val t = VncSshTunnel()
                 val boundPort = t.open(sshProfile, profile.host, profile.port)
                 tunnel = t
+                AppLogger.i("VNC", "SSH 隧道已建立 本地端口=$boundPort")
                 _message.value = "SSH 隧道已建立，正在连接 VNC（本地端口 $boundPort）"
                 withContext(Dispatchers.Main) {
                     startEngine("127.0.0.1", boundPort, profile.password, quality)
                 }
             } catch (e: Exception) {
+                AppLogger.e("VNC", "SSH 隧道建立失败", e)
                 _state.value = VncState.ERROR
                 _message.value = "SSH 隧道建立失败: ${e.message ?: e.javaClass.simpleName}"
             }
@@ -100,13 +106,16 @@ class VncViewModel : ViewModel() {
     }
 
     fun sendPointer(x: Int, y: Int, mask: Int) {
-        if (mask != 0) { lastX = x; lastY = y }
+        // 触摸板滑动发的是 mask=0，也必须更新坐标，否则 subsequent 点击会用旧落脚点
+        lastX = x; lastY = y
+        AppLogger.d("VNC-指针", "sendPointer x=$x y=$y mask=$mask engine=${engine != null}")
         engine?.sendPointer(x, y, mask)
     }
 
     /** 触摸板模式：滑动时先更新本地光标渲染，再发送相对移动 */
     fun movePointer(x: Int, y: Int) {
         lastX = x; lastY = y
+        AppLogger.d("VNC-触摸板", "movePointer x=$x y=$y engine=${engine != null}")
         engine?.movePointer(x, y)
         engine?.sendPointer(x, y, 0)
     }
@@ -137,6 +146,7 @@ class VncViewModel : ViewModel() {
 
     /** 在当前指针位置点击一次（虚拟鼠标菜单）。RFB 按钮掩码：1=左 2=中 4=右 8=滚轮上 16=滚轮下 */
     fun mouseClick(mask: Int) {
+        AppLogger.d("VNC-指针", "mouseClick mask=$mask at ($lastX,$lastY) engine=${engine != null}")
         engine?.sendPointer(lastX, lastY, mask)
         engine?.sendPointer(lastX, lastY, 0)
     }

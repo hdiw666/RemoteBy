@@ -6,6 +6,12 @@
     <string name="nav_sftp">文件</string>
     <string name="nav_settings">设置</string>
 
+    <!-- 首页分类标签 -->
+    <string name="filter_all">全部</string>
+    <string name="filter_vnc">VNC</string>
+    <string name="filter_ssh">SSH</string>
+    <string name="filter_rdp">RDP</string>
+
     <!-- 首页 -->
     <string name="section_vnc">远程桌面 · VNC</string>
     <string name="section_ssh">安全终端 · SSH</string>

@@ -6,6 +6,12 @@
     <string name="nav_sftp">Files</string>
     <string name="nav_settings">Settings</string>
 
+    <!-- Home filter tabs -->
+    <string name="filter_all">All</string>
+    <string name="filter_vnc">VNC</string>
+    <string name="filter_ssh">SSH</string>
+    <string name="filter_rdp">RDP</string>
+
     <!-- Home -->
     <string name="section_vnc">Remote Desktop · VNC</string>
     <string name="section_ssh">Secure Shell · SSH</string>

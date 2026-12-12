@@ -37,12 +37,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +82,8 @@ fun HomeScreen(
 
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ConnectionProfile?>(null) }
+    // 分类标签：0=全部 1=VNC 2=SSH 3=RDP
+    var filter by remember { mutableIntStateOf(0) }
 
     // 附近 VNC 设备发现（mDNS）
     val discovered by VncDiscovery.servers.collectAsStateWithLifecycle()
@@ -128,15 +133,38 @@ fun HomeScreen(
             }
         }
     ) { padding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(padding)
         ) {
-            // 附近设备发现（mDNS）
-            item {
+            // 分类标签页：全部 / VNC / SSH / RDP
+            TabRow(selectedTabIndex = filter) {
+                Tab(
+                    selected = filter == 0, onClick = { filter = 0 },
+                    text = { Text(stringResource(R.string.filter_all)) }
+                )
+                Tab(
+                    selected = filter == 1, onClick = { filter = 1 },
+                    text = { Text(stringResource(R.string.filter_vnc)) }
+                )
+                Tab(
+                    selected = filter == 2, onClick = { filter = 2 },
+                    text = { Text(stringResource(R.string.filter_ssh)) }
+                )
+                Tab(
+                    selected = filter == 3, onClick = { filter = 3 },
+                    text = { Text(stringResource(R.string.filter_rdp)) }
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+            // 附近设备发现（mDNS）：仅在全部或 VNC 标签显示
+            if (filter == 0 || filter == 1) item {
                 DiscoveryCard(
                     running = discovering,
                     servers = discovered,
@@ -164,49 +192,59 @@ fun HomeScreen(
                 )
             }
 
-            item {
-                SectionHeader(stringResource(R.string.section_vnc), Icons.Default.Computer, VncBlue)
-            }
-            if (vncList.isEmpty()) {
-                item { EmptyHint(stringResource(R.string.vnc_list_empty)) }
-            }
-            items(vncList, key = { it.id }) { profile ->
-                ConnectionCard(
-                    profile = profile,
-                    onClick = { onOpenVnc(profile.id) },
-                    onEdit = { editing = profile; showEditor = true },
-                    onDelete = { scope.launch { repository.delete(profile.id) } }
-                )
-            }
-
-            item {
-                SectionHeader(stringResource(R.string.section_ssh), Icons.Default.Terminal, SshTeal)
-            }
-            if (sshList.isEmpty()) {
-                item { EmptyHint(stringResource(R.string.ssh_list_empty)) }
-            }
-            items(sshList, key = { it.id }) { profile ->
-                ConnectionCard(
-                    profile = profile,
-                    onClick = { onOpenSsh(profile.id) },
-                    onEdit = { editing = profile; showEditor = true },
-                    onDelete = { scope.launch { repository.delete(profile.id) } }
-                )
+            // VNC 分区：全部 / VNC
+            if (filter == 0 || filter == 1) {
+                item {
+                    SectionHeader(stringResource(R.string.section_vnc), Icons.Default.Computer, VncBlue)
+                }
+                if (vncList.isEmpty()) {
+                    item { EmptyHint(stringResource(R.string.vnc_list_empty)) }
+                }
+                items(vncList, key = { it.id }) { profile ->
+                    ConnectionCard(
+                        profile = profile,
+                        onClick = { onOpenVnc(profile.id) },
+                        onEdit = { editing = profile; showEditor = true },
+                        onDelete = { scope.launch { repository.delete(profile.id) } }
+                    )
+                }
             }
 
-            item {
-                SectionHeader("远程桌面 (RDP)", Icons.Default.DesktopWindows, androidx.compose.ui.graphics.Color(0xFF7B1FA2))
+            // SSH 分区：全部 / SSH
+            if (filter == 0 || filter == 2) {
+                item {
+                    SectionHeader(stringResource(R.string.section_ssh), Icons.Default.Terminal, SshTeal)
+                }
+                if (sshList.isEmpty()) {
+                    item { EmptyHint(stringResource(R.string.ssh_list_empty)) }
+                }
+                items(sshList, key = { it.id }) { profile ->
+                    ConnectionCard(
+                        profile = profile,
+                        onClick = { onOpenSsh(profile.id) },
+                        onEdit = { editing = profile; showEditor = true },
+                        onDelete = { scope.launch { repository.delete(profile.id) } }
+                    )
+                }
             }
-            if (rdpList.isEmpty()) {
-                item { EmptyHint("暂无 RDP 连接，点击 + 添加") }
+
+            // RDP 分区：全部 / RDP
+            if (filter == 0 || filter == 3) {
+                item {
+                    SectionHeader("远程桌面 (RDP)", Icons.Default.DesktopWindows, androidx.compose.ui.graphics.Color(0xFF7B1FA2))
+                }
+                if (rdpList.isEmpty()) {
+                    item { EmptyHint("暂无 RDP 连接，点击 + 添加") }
+                }
+                items(rdpList, key = { it.id }) { profile ->
+                    ConnectionCard(
+                        profile = profile,
+                        onClick = { onOpenRdp(profile.id) },
+                        onEdit = { editing = profile; showEditor = true },
+                        onDelete = { scope.launch { repository.delete(profile.id) } }
+                    )
+                }
             }
-            items(rdpList, key = { it.id }) { profile ->
-                ConnectionCard(
-                    profile = profile,
-                    onClick = { onOpenRdp(profile.id) },
-                    onEdit = { editing = profile; showEditor = true },
-                    onDelete = { scope.launch { repository.delete(profile.id) } }
-                )
             }
         }
     }

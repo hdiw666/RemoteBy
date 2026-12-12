@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -56,6 +59,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +82,7 @@ import com.remoteby.app.data.TunnelConfig
 import com.remoteby.app.data.TunnelType
 import kotlinx.coroutines.launch
 import com.remoteby.app.ssh.SftpEntry
+import com.remoteby.app.ssh.SshSessionStore
 import com.remoteby.app.ssh.SshTunnelManager
 import com.remoteby.app.ssh.SshState
 import com.remoteby.app.ssh.SshViewModel
@@ -95,35 +100,140 @@ fun SshRoute(
 ) {
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
-    val profile = connections.find { it.id == profileId }
-
-    // 与 VNC 同理：ViewModel 在稳定位置创建，避免异步加载导致组合树结构变化而闪退。
-    val vm: SshViewModel = viewModel()
     val scope = rememberCoroutineScope()
 
-    if (profile != null) {
-        // 隧道配置变更时持久化回连接配置
-        DisposableEffect(profile.id) {
-            vm.onTunnelsChanged = { configs ->
-                scope.launch { repository.save(profile.copy(tunnels = configs)) }
-            }
-            onDispose { vm.onTunnelsChanged = null }
+    // 多会话标签容器：在稳定位置创建，跨重组保留所有会话
+    val store = remember { SshSessionStore() }
+    var showSessionPicker by remember { mutableStateOf(false) }
+
+    val sshProfiles = connections.filter { it.type == com.remoteby.app.data.ConnectionType.SSH }
+
+    // 首次进入：打开导航带入的连接
+    LaunchedEffect(profileId) {
+        val initial = connections.find { it.id == profileId }
+        if (initial != null && store.sessions.isEmpty()) {
+            store.open(initial)
         }
-        LaunchedEffect(profile.id) {
-            vm.connect(profile)
-        }
-        SshScreen(vm = vm, profile = profile, settings = settings, onBack = onBack, onSettings = onSettings)
-    } else {
+    }
+
+    // 整个页面真正离开时才断开所有会话（切换标签不触发）
+    DisposableEffect(Unit) {
+        onDispose { store.closeAll() }
+    }
+
+    if (store.sessions.isEmpty()) {
         Scaffold(topBar = { TopAppBar(title = { Text("SSH") }) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                if (connections.isEmpty()) {
-                    CircularProgressIndicator()
-                } else {
-                    Text(stringResource(R.string.status_profile_missing))
+                if (connections.isEmpty()) CircularProgressIndicator()
+                else Text(stringResource(R.string.status_profile_missing))
+            }
+        }
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 会话标签栏：可切换、关闭，末尾 + 新建
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .background(MaterialTheme.colorScheme.surface),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            store.sessions.forEach { session ->
+                val active = session.id == store.activeId
+                Row(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clickable { store.activeId = session.id }
+                        .background(
+                            if (active) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surface
+                        )
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        session.profile.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    IconButton(onClick = { store.close(session.id) }, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "关闭会话", modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+            IconButton(onClick = { showSessionPicker = true }) {
+                Icon(Icons.Default.Add, contentDescription = "新建会话")
+            }
+        }
+
+        val active = store.get(store.activeId)
+        if (active != null) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                key(active.id) {
+                    SessionHost(
+                        session = active,
+                        repository = repository,
+                        settings = settings,
+                        onBack = onBack,
+                        onSettings = onSettings
+                    )
                 }
             }
         }
     }
+
+    if (showSessionPicker) {
+        AlertDialog(
+            onDismissRequest = { showSessionPicker = false },
+            title = { Text("新建 SSH 会话") },
+            text = {
+                Column {
+                    if (sshProfiles.isEmpty()) {
+                        Text("没有可用的 SSH 连接，请先在首页添加", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        sshProfiles.forEach { p ->
+                            ListItem(
+                                headlineContent = { Text(p.name) },
+                                supportingContent = { Text("${p.username}@${p.host}:${p.port}") },
+                                modifier = Modifier.clickable {
+                                    store.open(p)
+                                    showSessionPicker = false
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSessionPicker = false }) { Text("取消") } }
+        )
+    }
+}
+
+/** 单个会话宿主：绑定隧道持久化、连接，并渲染 SshScreen（无顶层返回/断开栏，改由标签栏统一承担）。 */
+@Composable
+private fun SessionHost(
+    session: SshSessionStore.Session,
+    repository: ConnectionRepository,
+    settings: AppSettings,
+    onBack: () -> Unit,
+    onSettings: () -> Unit
+) {
+    val vm = session.vm
+    val scope = rememberCoroutineScope()
+    DisposableEffect(session.profile.id) {
+        vm.onTunnelsChanged = { configs ->
+            scope.launch { repository.save(session.profile.copy(tunnels = configs)) }
+        }
+        onDispose { vm.onTunnelsChanged = null }
+    }
+    LaunchedEffect(session.id) {
+        if (vm.state.value == SshState.IDLE) vm.connect(session.profile)
+    }
+    SshScreen(vm = vm, profile = session.profile, settings = settings, onBack = onBack, onSettings = onSettings)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,9 +322,8 @@ fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSetting
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { vm.disconnect() }
-    }
+    // 注意：不在 dispose 时 disconnect —— 多会话标签切换时本页会被移出组合，
+    // 若在此断开会导致后台会话掉线。连接生命周期改由 SshRoute / SshSessionStore 管理。
 }
 
 @Composable

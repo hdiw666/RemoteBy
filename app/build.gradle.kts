@@ -11,10 +11,13 @@ android {
 
     defaultConfig {
         applicationId = "com.remoteby.app"
-        minSdk = 26
+        // VNC(AVNC) 与 RDP(FreeRDP v6.5.0) native 运行库最低均支持 API 21。
+        // ABI split 无法按 ABI 单独设 minSdk，统一降到 21 让 armeabi-v7a 包
+        // 可安装到 Android 5.0+ 老设备；代码中的版本敏感调用已做 SDK 判断。
+        minSdk = 21
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -55,6 +58,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

@@ -2,6 +2,8 @@
 
 一款 Android 原生 App：手机作为 **VNC 客户端（主控端）** 连接并操控远程桌面，新增 **RDP 远程桌面（Windows RDP）**，同时提供 **SSH 交互式终端** 与 **SFTP 文件管理**。整体采用 Google Material Design 3 设计语言，支持动态取色（Android 12+）与深色/浅色模式。
 
+> ✅ v1.3.0：修复关于页版本号硬编码（改为读取 BuildConfig 动态版本）；**新增自动检查更新**（GitHub Releases API，发现新版本弹窗提示并跳转下载）；**minSdk 降到 21**（Android 5.0，VNC/RDP 运行库最低支持版本，v7a 老设备可安装）。
+>
 > ✅ v1.2.0：关于页新增 GitHub 仓库链接；VNC/SSH/RDP 会话页新增设置快捷按钮、主页设置入口去重；**新增「附近 VNC 设备」发现功能**（NSD/mDNS 扫描局域网 `_rfb._tcp` 服务，一键添加连接，移植自 AVNC）。
 >
 > ✅ 已通过 `./gradlew assembleDebug` **完整编译验证**。源码与预编译 APK 已发布到 GitHub：
@@ -37,7 +39,7 @@
 - **终端字体**：内置 JetBrains Mono Nerd Font / Meslo Nerd Font（OFL 许可，覆盖 p10k 所需 PUA 图标字形）、Noto Sans、Ubuntu Sans Mono（共 4 款可切换）
 - **多语言**：`values/strings.xml`（中文默认）+ `values-en/strings.xml`（英文），SharedPreferences 保存语言偏好
 - **构建**：Android Gradle Plugin 8.6.1 + Gradle Wrapper 8.7
-- **SDK 要求**：compileSdk 35 / minSdk 26（Android 8.0）
+- **SDK 要求**：compileSdk 35 / minSdk 21（Android 5.0，VNC/RDP 运行库最低支持版本）
 
 ## 三、目录结构
 

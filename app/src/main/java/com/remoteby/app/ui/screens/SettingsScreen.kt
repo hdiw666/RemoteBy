@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -19,8 +20,10 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,11 +47,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.remoteby.app.BuildConfig
 import com.remoteby.app.R
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.ui.theme.TerminalFonts
 import com.remoteby.app.util.LocaleManager
+import com.remoteby.app.util.UpdateChecker
+import com.remoteby.app.util.UpdateResult
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +72,22 @@ fun SettingsScreen(
     var showKeyboardDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+
+    // 自动更新检测
+    var checking by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    fun checkUpdate() {
+        if (checking) return
+        checking = true
+        scope.launch {
+            val result = UpdateChecker.check(BuildConfig.VERSION_NAME)
+            updateResult = result
+            checking = false
+            if (result is UpdateResult.Available) showUpdateDialog = true
+        }
+    }
 
     // 每次重组读取当前语言（语言切换会触发 Activity 重建）
     val currentLanguage = LocaleManager.getLanguage(context)
@@ -156,9 +178,28 @@ fun SettingsScreen(
             item { SectionLabel(stringResource(R.string.settings_section_about)) }
             item {
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_about_title)) },
+                    headlineContent = { Text(stringResource(R.string.settings_about_title, BuildConfig.VERSION_NAME)) },
                     supportingContent = { Text(stringResource(R.string.settings_about_desc)) },
                     leadingContent = { Icon(Icons.Default.Info, contentDescription = null) }
+                )
+            }
+            item {
+                val updateSummary = when (val r = updateResult) {
+                    null -> stringResource(R.string.settings_check_update)
+                    is UpdateResult.Available -> stringResource(R.string.update_found, r.version)
+                    is UpdateResult.UpToDate -> stringResource(R.string.update_up_to_date)
+                    is UpdateResult.Failed -> stringResource(R.string.update_check_failed, r.reason)
+                }
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_check_update)) },
+                    supportingContent = { Text(updateSummary) },
+                    leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
+                    trailingContent = {
+                        if (checking) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        }
+                    },
+                    modifier = Modifier.clickable { checkUpdate() }
                 )
             }
             item {
@@ -250,6 +291,40 @@ fun SettingsScreen(
                 (context as? Activity)?.recreate()
             },
             onDismiss = { showLanguageDialog = false }
+        )
+    }
+
+    if (showUpdateDialog && updateResult is UpdateResult.Available) {
+        val result = updateResult as UpdateResult.Available
+        AlertDialog(
+            onDismissRequest = { showUpdateDialog = false },
+            title = { Text(stringResource(R.string.update_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.update_current_version, BuildConfig.VERSION_NAME))
+                    Text(stringResource(R.string.update_latest_version, result.version))
+                    if (result.notes.isNotBlank()) {
+                        Text(
+                            result.notes.take(800),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.url)))
+                    }
+                    showUpdateDialog = false
+                }) { Text(stringResource(R.string.update_go_download)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdateDialog = false }) {
+                    Text(stringResource(R.string.update_remind_later))
+                }
+            }
         )
     }
 }

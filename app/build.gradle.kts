@@ -11,13 +11,12 @@ android {
 
     defaultConfig {
         applicationId = "com.remoteby.app"
-        // VNC(AVNC) 与 RDP(FreeRDP v6.5.0) native 运行库最低均支持 API 21。
-        // ABI split 无法按 ABI 单独设 minSdk，统一降到 21 让 armeabi-v7a 包
-        // 可安装到 Android 5.0+ 老设备；代码中的版本敏感调用已做 SDK 判断。
+        // 各 ABI flavor 会覆盖此值：arm64=23（so 不压缩，安装后省空间），
+        // v7a/universal=21（兼容 Android 5.0+ 老设备，运行库最低支持版本）。
         minSdk = 21
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.3.1"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -25,15 +24,26 @@ android {
 
     }
 
-    // VNC(libnative-vnc) 与 RDP(FreeRDP) 两套 native 库在 arm64-v8a 与
-    // armeabi-v7a 下均齐全。按 ABI 分别产出独立 APK，并附一个 universal 包：
-    //   app-arm64-v8a-*.apk / app-armeabi-v7a-*.apk / app-universal-*.apk
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = true
+    // 按 ABI 用 productFlavor 分别构建，以便为每个包设不同的 minSdk：
+    //  - arm64     : minSdk 23 → so 不压缩(extractNativeLibs=false)，安装后不额外解压、加载快
+    //  - v7a       : minSdk 21 → 兼容 Android 5.0+ 老设备(系统强制解压 so)
+    //  - universal : minSdk 21 → 兜底包，含全部 ABI
+    // AGP 依据 minSdk 自动决定 jniLibs.useLegacyPackaging：minSdk<23 压缩，>=23 不压缩。
+    flavorDimensions += "abi"
+    productFlavors {
+        create("arm64") {
+            dimension = "abi"
+            minSdk = 23
+            ndk { abiFilters += "arm64-v8a" }
+        }
+        create("v7a") {
+            dimension = "abi"
+            minSdk = 21
+            ndk { abiFilters += "armeabi-v7a" }
+        }
+        create("universal") {
+            dimension = "abi"
+            minSdk = 21
         }
     }
 

@@ -9,15 +9,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mouse
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -40,7 +41,10 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -132,6 +136,9 @@ fun VncScreen(
     var keyboardExpanded by remember { mutableStateOf(true) }
     var showShortcutMenu by remember { mutableStateOf(false) }
     var showMouseMenu by remember { mutableStateOf(false) }
+    // 隐藏输入框：负责接收系统软键盘输入并即时发往远端
+    val textFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     Scaffold(
         topBar = {
@@ -225,6 +232,13 @@ fun VncScreen(
                             contentDescription = if (keyboardExpanded) "折叠键盘" else "展开键盘"
                         )
                     }
+                    IconButton(onClick = {
+                        // 折叠状态下也可用：请求隐藏输入框焦点并主动弹出系统软键盘
+                        textFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    }) {
+                        Icon(Icons.Default.Keyboard, contentDescription = "弹出输入法键盘")
+                    }
                     FilterChip(
                         selected = showMouseMenu,
                         onClick = { showMouseMenu = !showMouseMenu; if (showMouseMenu) showShortcutMenu = false },
@@ -280,35 +294,29 @@ fun VncScreen(
                     VncKeyBar(vm = vm, keyboardMode = keyboardMode, onModeChange = { mode ->
                         scope.launch { repository.setVncKeyboardMode(mode) }
                     })
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = inputText,
-                            onValueChange = { newText ->
-                                // 输入即发送：把本次新增的字符立即发到远端，然后清空输入框。
-                                val added = if (newText.length > inputText.length)
-                                    newText.substring(inputText.length) else ""
-                                if (added.isNotEmpty()) vm.sendText(added)
-                                inputText = ""
-                            },
-                            label = { Text(stringResource(R.string.vnc_send_hint_direct)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                                onSend = { inputText = "" }
-                            )
-                        )
-                        Button(
-                            onClick = { vm.sendText(" "); inputText = "" },
-                            modifier = Modifier.padding(start = 8.dp)
-                        ) { Text("空格") }
-                    }
                 }
+
+                // 隐藏输入框：不占据可见空间，仅用于接收系统软键盘输入并即时发往远端。
+                // 点击上方「键盘」按钮时请求焦点并弹出软键盘，折叠状态下同样可用。
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { newText ->
+                        // 输入即发送：把本次新增的字符立即发到远端，然后清空输入框。
+                        val added = if (newText.length > inputText.length)
+                            newText.substring(inputText.length) else ""
+                        if (added.isNotEmpty()) vm.sendText(added)
+                        inputText = ""
+                    },
+                    label = null,
+                    singleLine = true,
+                    modifier = Modifier
+                        .size(1.dp)
+                        .focusRequester(textFocusRequester),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onSend = { inputText = "" }
+                    )
+                )
             }
         }
     }
@@ -401,6 +409,9 @@ private fun VncKeyBar(
             KeyButton("Esc") { tapKey(RfbClient.KEY_ESCAPE, vm) }
             KeyButton("Tab") { tapKey(RfbClient.KEY_TAB, vm) }
             KeyButton("⌫") { tapKey(RfbClient.KEY_BACKSPACE, vm) }
+            if (keyboardMode == "simple") {
+                KeyButton("Space") { tapKey(RfbClient.KEY_SPACE, vm) }
+            }
         }
 
         if (keyboardMode != "simple") {

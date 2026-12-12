@@ -83,6 +83,15 @@
     <string name="settings_dark_dark">Always dark</string>
     <string name="settings_dynamic_color">Dynamic color</string>
     <string name="settings_dynamic_color_desc">Derive colors from wallpaper (Android 12+)</string>
+    <string name="settings_manual_color">Manual color</string>
+    <string name="theme_purple">Purple</string>
+    <string name="theme_blue">Blue</string>
+    <string name="theme_teal">Teal</string>
+    <string name="theme_green">Green</string>
+    <string name="theme_orange">Orange</string>
+    <string name="theme_pink">Pink</string>
+    <string name="theme_red">Red</string>
+    <string name="theme_indigo">Indigo</string>
     <string name="settings_section_terminal">Terminal</string>
     <string name="settings_terminal_font">Terminal font</string>
     <string name="settings_terminal_font_desc">Nerd Font renders p10k icons</string>
@@ -111,7 +120,10 @@
     <string name="settings_about_desc">VNC client + SSH terminal / SFTP\nBuilt with Material Design 3</string>
     <string name="settings_github">GitHub repository</string>
     <string name="settings_github_desc">View source, report issues and download the latest release</string>
+    <string name="settings_gitee">Gitee repository</string>
+    <string name="settings_gitee_desc">China mirror for source sync and downloads</string>
     <string name="settings_check_update">Check for updates</string>
+    <string name="settings_update_source">Update source</string>
     <string name="settings_checking">Checking…</string>
     <string name="update_up_to_date">You are up to date</string>
     <string name="update_found">New version v%1$s available</string>

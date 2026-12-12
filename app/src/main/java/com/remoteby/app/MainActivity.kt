@@ -35,7 +35,8 @@ class MainActivity : ComponentActivity() {
             val darkTheme = settings.darkMode ?: isSystemInDarkTheme()
             RemoteByTheme(
                 darkTheme = darkTheme,
-                dynamicColor = settings.dynamicColor
+                dynamicColor = settings.dynamicColor,
+                manualTheme = settings.manualTheme
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),

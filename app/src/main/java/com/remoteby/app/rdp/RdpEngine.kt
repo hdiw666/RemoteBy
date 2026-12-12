@@ -28,6 +28,7 @@ class RdpEngine(
         fun onState(state: RdpState, message: String)
         fun onFrameSize(width: Int, height: Int)
         fun onFrameUpdated()
+        fun onRemoteClipboard(text: String) {}
     }
 
     @Volatile private var inst = 0L
@@ -164,6 +165,11 @@ class RdpEngine(
         try { if (inst != 0L) LibFreeRDP.sendCursorEvent(inst, x, y, flags) } catch (_: Throwable) {}
     }
 
+    /** 发送剪贴板文本到远端 */
+    fun sendCutText(text: String) {
+        try { if (inst != 0L) LibFreeRDP.sendClipboardData(inst, text) } catch (_: Throwable) {}
+    }
+
     /** 发送 Android KeyEvent keycode */
     fun sendKey(keycode: Int, down: Boolean) {
         try { if (inst != 0L) LibFreeRDP.sendKeyEvent(inst, keycode, down) } catch (_: Throwable) {}
@@ -228,7 +234,9 @@ class RdpEngine(
         listener.onFrameSize(width, height)
     }
 
-    override fun OnRemoteClipboardChanged(inst: Long, data: String?) {}
+    override fun OnRemoteClipboardChanged(inst: Long, data: String?) {
+        if (!data.isNullOrBlank()) listener.onRemoteClipboard(data)
+    }
 
     private fun friendlyError(t: Throwable): String {
         val m = t.message ?: t.javaClass.simpleName

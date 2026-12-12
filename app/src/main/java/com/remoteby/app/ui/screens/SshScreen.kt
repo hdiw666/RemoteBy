@@ -313,18 +313,8 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
 /** Termux 风格小按键，激活态高亮。 */
 @Composable
 private fun TermuxKey(label: String, active: Boolean, onClick: () -> Unit) {
-    androidx.compose.material3.AssistChip(
-        onClick = onClick,
-        label = { Text(label, style = MaterialTheme.typography.labelLarge) },
-        colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
-            containerColor = if (active)
-                MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant,
-            labelColor = if (active)
-                MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    )
+    // 三端统一的虚拟按键组件
+    com.remoteby.app.ui.components.VirtualKey(label = label, active = active, onClick = onClick)
 }
 
 @Composable

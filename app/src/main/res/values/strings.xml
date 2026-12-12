@@ -83,6 +83,15 @@
     <string name="settings_dark_dark">始终深色</string>
     <string name="settings_dynamic_color">动态配色</string>
     <string name="settings_dynamic_color_desc">跟随系统壁纸取色（Android 12+）</string>
+    <string name="settings_manual_color">手动取色</string>
+    <string name="theme_purple">紫罗兰</string>
+    <string name="theme_blue">蓝色</string>
+    <string name="theme_teal">青色</string>
+    <string name="theme_green">绿色</string>
+    <string name="theme_orange">橙色</string>
+    <string name="theme_pink">粉色</string>
+    <string name="theme_red">红色</string>
+    <string name="theme_indigo">靛蓝</string>
     <string name="settings_section_terminal">终端</string>
     <string name="settings_terminal_font">终端字体</string>
     <string name="settings_terminal_font_desc">Nerd Font 支持 p10k 图标符号</string>
@@ -111,7 +120,10 @@
     <string name="settings_about_desc">VNC 客户端 + SSH 终端 / SFTP\n基于 Material Design 3 设计</string>
     <string name="settings_github">GitHub 仓库</string>
     <string name="settings_github_desc">查看源码、提交问题与下载最新版本</string>
+    <string name="settings_gitee">Gitee 仓库</string>
+    <string name="settings_gitee_desc">国内镜像仓库，源码同步与下载</string>
     <string name="settings_check_update">检查更新</string>
+    <string name="settings_update_source">更新源</string>
     <string name="settings_checking">正在检查…</string>
     <string name="update_up_to_date">已是最新版本</string>
     <string name="update_found">发现新版本 v%1$s</string>

@@ -39,7 +39,12 @@ class RdpViewModel(app: Application) : AndroidViewModel(app) {
             _frameH.value = height
         }
         override fun onFrameUpdated() { _frameTick.value++ }
+        override fun onRemoteClipboard(text: String) { _remoteClipboard.value = text }
     }
+
+    private val _remoteClipboard = MutableStateFlow("")
+    /** 远端发来的剪贴板文本，UI 层监听后写入系统剪贴板 */
+    val remoteClipboard: StateFlow<String> = _remoteClipboard.asStateFlow()
 
     fun connect(profile: ConnectionProfile) {
         disconnect()
@@ -75,6 +80,12 @@ class RdpViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sendKey(keycode: Int, down: Boolean) { engine?.sendKey(keycode, down) }
     fun sendText(text: String) { engine?.sendUnicodeText(text) }
+    fun sendCutText(text: String) { engine?.sendCutText(text) }
+
+    /** 供截图读取当前帧像素 */
+    fun getFramePixels(): IntArray? = engine?.getFramePixels()
+    fun getFrameWidth(): Int = engine?.getFrameWidth() ?: 0
+    fun getFrameHeight(): Int = engine?.getFrameHeight() ?: 0
 
     fun disconnect() {
         engine?.disconnect()

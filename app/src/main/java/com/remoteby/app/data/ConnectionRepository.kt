@@ -18,10 +18,12 @@ private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore
 data class AppSettings(
     val darkMode: Boolean? = null,   // null = 跟随系统
     val dynamicColor: Boolean = true,
+    val manualTheme: String = "purple",    // 手动取色：purple/blue/teal/green/orange/pink/red/indigo
     val terminalFont: String = "system",   // system / jetbrains_nf / meslo_nf / noto_sans / ubuntu_mono
     val vncKeyboardMode: String = "win",   // simple / win / linux / mac
     val vncQuality: Int = 1,               // 0=高清 1=均衡 2=流畅 3=省电
-    val vncInputMode: String = "mouse"     // mouse / touchpad / click
+    val vncInputMode: String = "mouse",    // mouse / touchpad / click
+    val updateSource: String = "github"    // github / gitee
 )
 
 class ConnectionRepository(private val context: Context) {
@@ -32,10 +34,12 @@ class ConnectionRepository(private val context: Context) {
     private val lastSshKey = stringPreferencesKey("last_ssh_id")
     private val darkModeKey = booleanPreferencesKey("dark_mode")
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
+    private val manualThemeKey = stringPreferencesKey("manual_theme")
     private val terminalFontKey = stringPreferencesKey("terminal_font")
     private val vncKeyboardModeKey = stringPreferencesKey("vnc_keyboard_mode")
     private val vncQualityKey = intPreferencesKey("vnc_quality")
     private val vncInputModeKey = stringPreferencesKey("vnc_input_mode")
+    private val updateSourceKey = stringPreferencesKey("update_source")
 
     val connections: Flow<List<ConnectionProfile>> = context.appDataStore.data.map { prefs ->
         runCatching { json.decodeFromString<List<ConnectionProfile>>(prefs[profilesKey] ?: "[]") }
@@ -47,10 +51,12 @@ class ConnectionRepository(private val context: Context) {
         AppSettings(
             darkMode = prefs[darkModeKey],
             dynamicColor = prefs[dynamicColorKey] ?: true,
+            manualTheme = prefs[manualThemeKey] ?: "purple",
             terminalFont = prefs[terminalFontKey] ?: "system",
             vncKeyboardMode = prefs[vncKeyboardModeKey] ?: "win",
             vncQuality = prefs[vncQualityKey] ?: 1,
-            vncInputMode = prefs[vncInputModeKey] ?: "mouse"
+            vncInputMode = prefs[vncInputModeKey] ?: "mouse",
+            updateSource = prefs[updateSourceKey] ?: "github"
         )
     }
 
@@ -87,6 +93,14 @@ class ConnectionRepository(private val context: Context) {
 
     suspend fun setDynamicColor(enabled: Boolean) {
         context.appDataStore.edit { prefs -> prefs[dynamicColorKey] = enabled }
+    }
+
+    suspend fun setManualTheme(id: String) {
+        context.appDataStore.edit { prefs -> prefs[manualThemeKey] = id }
+    }
+
+    suspend fun setUpdateSource(source: String) {
+        context.appDataStore.edit { prefs -> prefs[updateSourceKey] = source }
     }
 
     suspend fun setTerminalFont(id: String) {

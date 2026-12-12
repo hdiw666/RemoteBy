@@ -7,54 +7,85 @@ import kotlinx.serialization.json.Json
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** GitHub Releases API 返回的最新 release（只取需要的字段）。 */
+/** Releases API 返回的最新 release（GitHub / Gitee 字段兼容，只取需要的部分）。 */
 @Serializable
 data class GithubRelease(
     val tag_name: String = "",
     val html_url: String = "",
     val name: String = "",
-    val body: String = ""
+    val body: String = "",
+    val description: String = ""   // Gitee 用 description 作为 release notes
 )
 
 sealed interface UpdateResult {
-    data class Available(val version: String, val url: String, val notes: String) : UpdateResult
+    data class Available(val version: String, val url: String, val notes: String, val source: String) : UpdateResult
     data object UpToDate : UpdateResult
     data class Failed(val reason: String) : UpdateResult
 }
 
-/** 检查 GitHub 上是否有新版本。使用 HttpURLConnection + kotlinx.serialization，无额外依赖。 */
+/** 更新源定义。 */
+enum class UpdateSource(val id: String, val label: String) {
+    GITHUB("github", "GitHub"),
+    GITEE("gitee", "Gitee");
+
+    companion object {
+        fun of(id: String): UpdateSource = entries.find { it.id == id } ?: GITHUB
+    }
+}
+
+/**
+ * 检查是否有新版本，支持 GitHub / Gitee 两个更新源切换。
+ * 使用 HttpURLConnection + kotlinx.serialization，无额外依赖。
+ */
 object UpdateChecker {
-    private const val API = "https://api.github.com/repos/hdiw666/RemoteBy/releases/latest"
     private const val TIMEOUT = 10_000
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun check(currentVersion: String): UpdateResult = withContext(Dispatchers.IO) {
-        var conn: HttpURLConnection? = null
-        try {
-            conn = (URL(API).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = TIMEOUT
-                readTimeout = TIMEOUT
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "RemoteBy-Android")
+    private const val GH_API = "https://api.github.com/repos/hdiw666/RemoteBy/releases/latest"
+    private const val GITEE_API = "https://gitee.com/api/v5/repos/hdiw666/RemoteBy/releases/latest"
+    private const val GH_FALLBACK = "https://github.com/hdiw666/RemoteBy/releases"
+    private const val GITEE_FALLBACK = "https://gitee.com/hdiw666/RemoteBy/releases"
+
+    suspend fun check(currentVersion: String, sourceId: String = "github"): UpdateResult {
+        val source = UpdateSource.of(sourceId)
+        val api = if (source == UpdateSource.GITEE) GITEE_API else GH_API
+        val fallbackUrl = if (source == UpdateSource.GITEE) GITEE_FALLBACK else GH_FALLBACK
+
+        return withContext(Dispatchers.IO) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(api).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = TIMEOUT
+                    readTimeout = TIMEOUT
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "RemoteBy-Android")
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream.bufferedReader().use { it.readText() }
+                if (code !in 200..299) {
+                    return@withContext UpdateResult.Failed("HTTP $code")
+                }
+                val release = json.decodeFromString<GithubRelease>(text)
+                val latest = normalize(release.tag_name)
+                if (latest.isEmpty()) {
+                    return@withContext UpdateResult.Failed("未找到版本信息")
+                }
+                if (isNewer(latest, currentVersion)) {
+                    val url = release.html_url.ifBlank {
+                        "$fallbackUrl/tag/${release.tag_name.ifBlank { "v$latest" }}"
+                    }
+                    val notes = release.body.ifBlank { release.description }
+                    UpdateResult.Available(latest, url, notes, source.label)
+                } else {
+                    UpdateResult.UpToDate
+                }
+            } catch (e: Exception) {
+                UpdateResult.Failed(e.message ?: e.javaClass.simpleName)
+            } finally {
+                conn?.disconnect()
             }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream.bufferedReader().use { it.readText() }
-            if (code !in 200..299) {
-                return@withContext UpdateResult.Failed("HTTP $code")
-            }
-            val release = json.decodeFromString<GithubRelease>(text)
-            val latest = normalize(release.tag_name)
-            if (isNewer(latest, currentVersion)) {
-                UpdateResult.Available(latest, release.html_url, release.body)
-            } else {
-                UpdateResult.UpToDate
-            }
-        } catch (e: Exception) {
-            UpdateResult.Failed(e.message ?: e.javaClass.simpleName)
-        } finally {
-            conn?.disconnect()
         }
     }
 

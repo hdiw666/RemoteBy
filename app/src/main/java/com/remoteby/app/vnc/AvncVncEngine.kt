@@ -29,6 +29,7 @@ class AvncVncEngine(
         fun onFrameSize(width: Int, height: Int)
         fun onFrameUpdated()
         fun onBell()
+        fun onCutText(text: String) {}
     }
 
     @Volatile var client: VncClient? = null
@@ -119,6 +120,11 @@ class AvncVncEngine(
         try { client?.refreshFrameBuffer() } catch (_: Throwable) {}
     }
 
+    /** 发送剪贴板文本到远端（ClientCutText，支持 UTF-8）。 */
+    fun sendCutText(text: String) {
+        try { client?.sendCutText(text) } catch (_: Throwable) {}
+    }
+
     // ============ VncClient.Observer ============
 
     override fun getVncPassword(): String = password
@@ -127,7 +133,7 @@ class AvncVncEngine(
 
     override fun verifyVncServerCertificate(certificate: X509Certificate): Boolean = true
 
-    override fun onCutTextReceived(text: String) { /* 剪贴板同步暂不接入 */ }
+    override fun onCutTextReceived(text: String) { listener.onCutText(text) }
 
     override fun onFramebufferUpdated() {
         listener.onFrameUpdated()

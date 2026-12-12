@@ -31,15 +31,16 @@ private val LightColorScheme = lightColorScheme(
 fun RemoteByTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    manualTheme: String = ManualThemes.PURPLE,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    // 动态取色关闭或系统不支持（Android 12 以下）时，使用用户手动选择的配色
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        else -> ManualThemes.scheme(manualTheme, darkTheme)
     }
 
     val view = LocalView.current

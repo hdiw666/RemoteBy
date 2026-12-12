@@ -19,7 +19,9 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
@@ -29,6 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -51,27 +55,32 @@ import com.remoteby.app.BuildConfig
 import com.remoteby.app.R
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionRepository
+import com.remoteby.app.ui.theme.ManualThemes
 import com.remoteby.app.ui.theme.TerminalFonts
 import com.remoteby.app.util.LocaleManager
 import com.remoteby.app.util.UpdateChecker
 import com.remoteby.app.util.UpdateResult
+import com.remoteby.app.util.UpdateSource
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     repository: ConnectionRepository,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onHome: (() -> Unit)? = null   // 从主菜单进入时提供，用于底部导航切换回连接页
 ) {
     val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showManualColorDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showKeyboardDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showUpdateSourceDialog by remember { mutableStateOf(false) }
 
     // 自动更新检测
     var checking by remember { mutableStateOf(false) }
@@ -82,7 +91,7 @@ fun SettingsScreen(
         if (checking) return
         checking = true
         scope.launch {
-            val result = UpdateChecker.check(BuildConfig.VERSION_NAME)
+            val result = UpdateChecker.check(BuildConfig.VERSION_NAME, settings.updateSource)
             updateResult = result
             checking = false
             if (result is UpdateResult.Available) showUpdateDialog = true
@@ -96,12 +105,34 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
+                // 从主菜单进入时不显示返回箭头（用底部导航切换页面）
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    if (onHome == null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        }
                     }
                 }
             )
+        },
+        // 从主菜单进入时显示底部页面切换按钮
+        bottomBar = {
+            if (onHome != null) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = onHome,
+                        icon = { Icon(Icons.Default.Link, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_connections)) }
+                    )
+                    NavigationBarItem(
+                        selected = true,
+                        onClick = {},
+                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_settings)) }
+                    )
+                }
+            }
         }
     ) { padding ->
         LazyColumn(
@@ -130,6 +161,14 @@ fun SettingsScreen(
                             onCheckedChange = { scope.launch { repository.setDynamicColor(it) } }
                         )
                     }
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_manual_color)) },
+                    supportingContent = { Text(manualThemeLabel(settings.manualTheme)) },
+                    leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
+                    modifier = Modifier.clickable { showManualColorDialog = true }
                 )
             }
 
@@ -203,6 +242,14 @@ fun SettingsScreen(
                 )
             }
             item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_update_source)) },
+                    supportingContent = { Text(updateSourceLabel(settings.updateSource)) },
+                    leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
+                    modifier = Modifier.clickable { showUpdateSourceDialog = true }
+                )
+            }
+            item {
                 val githubUrl = "https://github.com/hdiw666/RemoteBy"
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_github)) },
@@ -211,6 +258,19 @@ fun SettingsScreen(
                     modifier = Modifier.clickable {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(githubUrl)))
+                        }
+                    }
+                )
+            }
+            item {
+                val giteeUrl = "https://gitee.com/hdiw666/RemoteBy"
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_gitee)) },
+                    supportingContent = { Text(stringResource(R.string.settings_gitee_desc)) },
+                    leadingContent = { Icon(Icons.Default.Link, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(giteeUrl)))
                         }
                     }
                 )
@@ -227,6 +287,16 @@ fun SettingsScreen(
             selected = settings.darkMode,
             onSelect = { scope.launch { repository.setDarkMode(it) } },
             onDismiss = { showThemeDialog = false }
+        )
+    }
+
+    if (showManualColorDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.settings_manual_color),
+            options = ManualThemes.ids.map { it to manualThemeLabel(it) },
+            selected = settings.manualTheme,
+            onSelect = { scope.launch { repository.setManualTheme(it) } },
+            onDismiss = { showManualColorDialog = false }
         )
     }
 
@@ -273,6 +343,16 @@ fun SettingsScreen(
             selected = settings.vncQuality,
             onSelect = { scope.launch { repository.setVncQuality(it) } },
             onDismiss = { showQualityDialog = false }
+        )
+    }
+
+    if (showUpdateSourceDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.settings_update_source),
+            options = UpdateSource.entries.map { it.id to it.label },
+            selected = settings.updateSource,
+            onSelect = { scope.launch { repository.setUpdateSource(it) } },
+            onDismiss = { showUpdateSourceDialog = false }
         )
     }
 
@@ -424,4 +504,21 @@ private fun languageLabel(lang: String): String = when (lang) {
     LocaleManager.ZH -> stringResource(R.string.settings_lang_zh)
     LocaleManager.EN -> stringResource(R.string.settings_lang_en)
     else -> stringResource(R.string.settings_lang_follow)
+}
+
+@Composable
+private fun manualThemeLabel(id: String): String = when (id) {
+    ManualThemes.BLUE -> stringResource(R.string.theme_blue)
+    ManualThemes.TEAL -> stringResource(R.string.theme_teal)
+    ManualThemes.GREEN -> stringResource(R.string.theme_green)
+    ManualThemes.ORANGE -> stringResource(R.string.theme_orange)
+    ManualThemes.PINK -> stringResource(R.string.theme_pink)
+    ManualThemes.RED -> stringResource(R.string.theme_red)
+    ManualThemes.INDIGO -> stringResource(R.string.theme_indigo)
+    else -> stringResource(R.string.theme_purple)
+}
+
+private fun updateSourceLabel(id: String): String = when (id) {
+    "gitee" -> "Gitee"
+    else -> "GitHub"
 }

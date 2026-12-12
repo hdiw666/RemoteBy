@@ -15,11 +15,12 @@ import com.remoteby.app.ui.screens.VncRoute
 
 object Routes {
     const val HOME = "home"
-    const val SETTINGS = "settings"
+    const val SETTINGS = "settings?fromHome={fromHome}"
     const val VNC = "vnc/{id}"
     const val SSH = "ssh/{id}"
     const val RDP = "rdp/{id}"
 
+    fun settings(fromHome: Boolean) = "settings?fromHome=$fromHome"
     fun vnc(id: String) = "vnc/$id"
     fun ssh(id: String) = "ssh/$id"
     fun rdp(id: String) = "rdp/$id"
@@ -36,14 +37,20 @@ fun AppNavHost(repository: ConnectionRepository) {
                 onOpenVnc = { id -> navController.navigate(Routes.vnc(id)) },
                 onOpenSsh = { id -> navController.navigate(Routes.ssh(id)) },
                 onOpenRdp = { id -> navController.navigate(Routes.rdp(id)) },
-                onSettings = { navController.navigate(Routes.SETTINGS) }
+                onSettings = { navController.navigate(Routes.settings(true)) }
             )
         }
 
-        composable(Routes.SETTINGS) {
+        composable(
+            route = Routes.SETTINGS,
+            arguments = listOf(navArgument("fromHome") { type = NavType.BoolType; defaultValue = false })
+        ) { entry ->
+            val fromHome = entry.arguments?.getBoolean("fromHome") ?: false
             SettingsScreen(
                 repository = repository,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                // 从主菜单进入时显示底部导航切换按钮、去掉返回箭头；从会话页进入时保留返回箭头
+                onHome = if (fromHome) ({ navController.popBackStack(Routes.HOME, false) }) else null
             )
         }
 
@@ -56,7 +63,7 @@ fun AppNavHost(repository: ConnectionRepository) {
                 repository = repository,
                 profileId = id,
                 onBack = { navController.popBackStack() },
-                onSettings = { navController.navigate(Routes.SETTINGS) }
+                onSettings = { navController.navigate(Routes.settings(false)) }
             )
         }
 
@@ -69,7 +76,7 @@ fun AppNavHost(repository: ConnectionRepository) {
                 repository = repository,
                 profileId = id,
                 onBack = { navController.popBackStack() },
-                onSettings = { navController.navigate(Routes.SETTINGS) }
+                onSettings = { navController.navigate(Routes.settings(false)) }
             )
         }
 
@@ -82,7 +89,7 @@ fun AppNavHost(repository: ConnectionRepository) {
                 repository = repository,
                 profileId = id,
                 onBack = { navController.popBackStack() },
-                onSettings = { navController.navigate(Routes.SETTINGS) }
+                onSettings = { navController.navigate(Routes.settings(false)) }
             )
         }
     }

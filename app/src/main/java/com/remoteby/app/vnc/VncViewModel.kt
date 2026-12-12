@@ -46,7 +46,15 @@ class VncViewModel : ViewModel() {
         }
 
         override fun onBell() { /* 可播放提示音 */ }
+
+        override fun onCutText(text: String) {
+            _remoteClipboard.value = text
+        }
     }
+
+    private val _remoteClipboard = MutableStateFlow("")
+    /** 远端发来的剪贴板文本，UI 层监听后写入系统剪贴板 */
+    val remoteClipboard: StateFlow<String> = _remoteClipboard.asStateFlow()
 
     /**
      * 连接 VNC。[sshProfile] 非空时先经该 SSH 连接建立本地端口转发，
@@ -120,6 +128,11 @@ class VncViewModel : ViewModel() {
 
     fun refresh() {
         engine?.refresh()
+    }
+
+    /** 把本地剪贴板文本发送到远端 */
+    fun sendCutText(text: String) {
+        engine?.sendCutText(text)
     }
 
     /** 在当前指针位置点击一次（虚拟鼠标菜单）。RFB 按钮掩码：1=左 2=中 4=右 8=滚轮上 16=滚轮下 */

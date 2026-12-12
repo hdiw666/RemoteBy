@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -41,11 +44,15 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.remoteby.app.util.FrameCapture
 import com.remoteby.app.R
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionProfile
@@ -128,6 +135,7 @@ fun VncScreen(
     val frameW by vm.frameW.collectAsStateWithLifecycle()
     val frameH by vm.frameH.collectAsStateWithLifecycle()
     val frameTick by vm.frameTick.collectAsStateWithLifecycle()
+    val remoteClipboard by vm.remoteClipboard.collectAsStateWithLifecycle()
 
     val glRef = remember { mutableStateOf<VncGlView?>(null) }
     var keyboardExpanded by remember { mutableStateOf(true) }
@@ -135,6 +143,22 @@ fun VncScreen(
     var showMouseMenu by remember { mutableStateOf(false) }
     // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
     val ime = rememberImeBridgeController()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    // 高级功能：远端剪贴板 → 本地；屏幕常亮
+    LaunchedEffect(remoteClipboard) {
+        if (remoteClipboard.isNotEmpty()) {
+            clipboard.setText(AnnotatedString(remoteClipboard))
+        }
+    }
+    DisposableEffect(Unit) {
+        val window = (context as? android.app.Activity)?.window
+        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -241,6 +265,25 @@ fun VncScreen(
                     IconButton(onClick = { ime.requestFocusAndShowKeyboard() }) {
                         Icon(Icons.Default.Keyboard, contentDescription = "弹出输入法键盘")
                     }
+                    IconButton(onClick = {
+                        clipboard.getText()?.text?.takeIf { it.isNotEmpty() }?.let { vm.sendCutText(it) }
+                    }) {
+                        Icon(Icons.Default.ContentPaste, contentDescription = "发送剪贴板到远端")
+                    }
+                    IconButton(onClick = {
+                        val view = glRef.value
+                        if (view != null) {
+                            FrameCapture.captureSurface(context, view) { name ->
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (name != null) "已保存截图：$name" else "截图失败（需 Android 8+）",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Default.PhotoCamera, contentDescription = "截图")
+                    }
                     FilterChip(
                         selected = showMouseMenu,
                         onClick = { showMouseMenu = !showMouseMenu; if (showMouseMenu) showShortcutMenu = false },
@@ -329,12 +372,8 @@ fun VncScreen(
 
 @Composable
 private fun KeyButton(label: String, onClick: () -> Unit) {
-    androidx.compose.material3.FilledTonalButton(
-        onClick = onClick,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-    }
+    // 与 SSH / RDP 共用统一风格的虚拟按键
+    com.remoteby.app.ui.components.VirtualKey(label = label, onClick = onClick)
 }
 
 private fun tapKey(keysym: Int, vm: VncViewModel) {

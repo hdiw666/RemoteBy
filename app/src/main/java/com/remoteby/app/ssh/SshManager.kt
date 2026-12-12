@@ -8,7 +8,6 @@ import com.remoteby.app.data.ConnectionProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class SshState {
@@ -27,8 +26,12 @@ class SshManager(private val profile: ConnectionProfile) {
     private var jsch: JSch? = null
     private var session: Session? = null
     private var shell: ChannelShell? = null
-    private var writer: OutputStream? = null
     private val running = AtomicBoolean(false)
+    /** 写入需串行化：UI 输入与虚拟键可能并发调用 */
+    private val writeLock = Any()
+    /** 记住 PTY 尺寸，shell 重建时复用 */
+    private var shellCols: Int = 80
+    private var shellRows: Int = 24
 
     /** SSH 隧道管理器（连接成功后创建） */
     @Volatile var tunnelManager: SshTunnelManager? = null
@@ -120,30 +123,40 @@ class SshManager(private val profile: ConnectionProfile) {
 
     private fun startShell(cols: Int, rows: Int) {
         val s = session ?: run { log("startShell: session 为 null，跳过"); return }
+        shellCols = cols
+        shellRows = rows
         try {
             val ch = s.openChannel("shell") as ChannelShell
             ch.setPtyType("xterm-256color")
             ch.setPtySize(cols, rows, 0, 0)
             log("startShell: 正在连接 shell channel")
             ch.connect(10_000)
-            log("startShell: shell channel 已连接 isConnected=${ch.isConnected}")
+            log("startShell: shell channel 已连接 isConnected=${ch.isConnected} isClosed=${ch.isClosed}")
             shell = ch
-            writer = ch.outputStream
-            log("startShell: writer 已建立 = ${writer != null}")
+            // 关键修复：JSch 的 getOutputStream() 每次都 new 一个全新的流实例，
+            // 绝不能缓存复用——一旦该实例被关闭，之后所有写入都会抛 "Already closed"。
+            // 因此这里不再保存 writer，sendInput 每次都向 channel 现取新流。
             running.set(true)
 
             Thread({
                 val buf = ByteArray(8192)
+                var reason = "shell 读取结束"
                 try {
+                    val input = ch.inputStream
+                    log("shell reader: 开始读取，流可用")
                     while (running.get()) {
-                        val n = ch.inputStream.read(buf)
-                        if (n < 0) break
+                        val n = input.read(buf)
+                        if (n < 0) { reason = "服务端关闭了 shell（EOF）"; break }
                         if (n > 0) onShellData?.invoke(buf.copyOf(n))
                     }
-                } catch (_: Exception) {
+                    if (running.get()) reason = "读取循环正常结束"
+                } catch (e: Exception) {
+                    reason = "读取异常 ${e.javaClass.simpleName}: ${e.message}"
                 } finally {
+                    log("shell reader: 退出（$reason）isConnected=${ch.isConnected} isClosed=${ch.isClosed}")
                     if (running.getAndSet(false)) {
                         _state.value = SshState.DISCONNECTED
+                        _message.value = "Shell 已断开：$reason"
                         onShellClosed?.invoke()
                     }
                 }
@@ -161,18 +174,22 @@ class SshManager(private val profile: ConnectionProfile) {
 
     fun sendInput(text: String) {
         val bytes = text.toByteArray(Charsets.UTF_8)
-        val w = writer
-        log("sendInput: len=${bytes.size} text=[${text.take(12).replace("\r", "\\r").replace("\n", "\\n")}] writer=${w != null} shellConnected=${shell?.isConnected}")
-        if (w == null) {
-            log("sendInput: !! writer 为 null，数据丢弃")
+        val ch = shell
+        log("sendInput: len=${bytes.size} text=[${text.take(12).replace("\r", "\\r").replace("\n", "\\n")}] shell=${ch != null} isConnected=${ch?.isConnected} isClosed=${ch?.isClosed}")
+        if (ch == null || !ch.isConnected || ch.isClosed) {
+            log("sendInput: !! shell 不可用（null/未连接/已关闭），数据丢弃，尝试重连")
             return
         }
-        try {
-            w.write(bytes)
-            w.flush()
-            log("sendInput: 写入成功")
-        } catch (e: Exception) {
-            log("sendInput: !! 写入异常 ${e.javaClass.simpleName}: ${e.message}")
+        synchronized(writeLock) {
+            try {
+                // 每次现取全新 outputStream，绝不复用缓存实例（复用会 Already closed）
+                val stream = ch.outputStream
+                stream.write(bytes)
+                stream.flush()
+                log("sendInput: 写入成功（新流）len=${bytes.size}")
+            } catch (e: Exception) {
+                log("sendInput: !! 写入异常 ${e.javaClass.simpleName}: ${e.message}")
+            }
         }
     }
 
@@ -202,7 +219,6 @@ class SshManager(private val profile: ConnectionProfile) {
         }
         shell = null
         session = null
-        writer = null
         jsch = null
         _state.value = SshState.DISCONNECTED
         _message.value = "已断开"

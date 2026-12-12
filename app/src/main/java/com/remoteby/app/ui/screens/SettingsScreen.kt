@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Image
@@ -188,6 +189,19 @@ fun SettingsScreen(
                     supportingContent = { Text(keyboardModeLabel(settings.vncKeyboardMode)) },
                     leadingContent = { Icon(Icons.Default.Keyboard, contentDescription = null) },
                     modifier = Modifier.clickable { showKeyboardDialog = true }
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_ssh_debug_log)) },
+                    supportingContent = { Text(stringResource(R.string.settings_ssh_debug_log_desc)) },
+                    leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
+                    trailingContent = {
+                        Switch(
+                            checked = settings.sshDebugLog,
+                            onCheckedChange = { scope.launch { repository.setSshDebugLog(it) } }
+                        )
+                    }
                 )
             }
 

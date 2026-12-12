@@ -23,7 +23,8 @@ data class AppSettings(
     val vncKeyboardMode: String = "win",   // simple / win / linux / mac
     val vncQuality: Int = 1,               // 0=高清 1=均衡 2=流畅 3=省电
     val vncInputMode: String = "mouse",    // mouse / touchpad / click
-    val updateSource: String = "github"    // github / gitee
+    val updateSource: String = "github",   // github / gitee
+    val sshDebugLog: Boolean = false       // SSH 诊断日志（疑难排查用）
 )
 
 class ConnectionRepository(private val context: Context) {
@@ -40,6 +41,7 @@ class ConnectionRepository(private val context: Context) {
     private val vncQualityKey = intPreferencesKey("vnc_quality")
     private val vncInputModeKey = stringPreferencesKey("vnc_input_mode")
     private val updateSourceKey = stringPreferencesKey("update_source")
+    private val sshDebugLogKey = booleanPreferencesKey("ssh_debug_log")
 
     val connections: Flow<List<ConnectionProfile>> = context.appDataStore.data.map { prefs ->
         runCatching { json.decodeFromString<List<ConnectionProfile>>(prefs[profilesKey] ?: "[]") }
@@ -56,7 +58,8 @@ class ConnectionRepository(private val context: Context) {
             vncKeyboardMode = prefs[vncKeyboardModeKey] ?: "win",
             vncQuality = prefs[vncQualityKey] ?: 1,
             vncInputMode = prefs[vncInputModeKey] ?: "mouse",
-            updateSource = prefs[updateSourceKey] ?: "github"
+            updateSource = prefs[updateSourceKey] ?: "github",
+            sshDebugLog = prefs[sshDebugLogKey] ?: false
         )
     }
 
@@ -117,5 +120,9 @@ class ConnectionRepository(private val context: Context) {
 
     suspend fun setVncInputMode(mode: String) {
         context.appDataStore.edit { prefs -> prefs[vncInputModeKey] = mode }
+    }
+
+    suspend fun setSshDebugLog(enabled: Boolean) {
+        context.appDataStore.edit { prefs -> prefs[sshDebugLogKey] = enabled }
     }
 }

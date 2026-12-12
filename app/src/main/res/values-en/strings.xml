@@ -93,6 +93,8 @@
     <string name="theme_red">Red</string>
     <string name="theme_indigo">Indigo</string>
     <string name="settings_section_terminal">Terminal</string>
+    <string name="settings_ssh_debug_log">SSH diagnostic log (input troubleshooting)</string>
+    <string name="settings_ssh_debug_log_desc">Shows connection and keystroke logs on the SSH terminal, for debugging only</string>
     <string name="settings_terminal_font">Terminal font</string>
     <string name="settings_terminal_font_desc">Nerd Font renders p10k icons</string>
     <string name="settings_font_system">System monospace</string>

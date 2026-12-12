@@ -93,6 +93,8 @@
     <string name="theme_red">红色</string>
     <string name="theme_indigo">靛蓝</string>
     <string name="settings_section_terminal">终端</string>
+    <string name="settings_ssh_debug_log">SSH 诊断日志（排查输入问题）</string>
+    <string name="settings_ssh_debug_log_desc">开启后在 SSH 终端页显示连接与按键发送日志，仅供排障</string>
     <string name="settings_terminal_font">终端字体</string>
     <string name="settings_terminal_font_desc">Nerd Font 支持 p10k 图标符号</string>
     <string name="settings_font_system">系统等宽</string>

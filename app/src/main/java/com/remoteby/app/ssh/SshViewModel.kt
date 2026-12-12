@@ -48,6 +48,18 @@ class SshViewModel : ViewModel() {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /** SSH 诊断日志（环形缓冲，最多 80 条），由高级设置开关控制是否记录 */
+    private val _debugLog = MutableStateFlow<List<String>>(emptyList())
+    val debugLog: StateFlow<List<String>> = _debugLog.asStateFlow()
+    var debugLogEnabled = false
+    fun appendLog(msg: String) {
+        if (!debugLogEnabled) return
+        val ts = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        _debugLog.value = (_debugLog.value + "$ts $msg").takeLast(80)
+    }
+    fun clearLog() { _debugLog.value = emptyList() }
+
     private val _tunnels = MutableStateFlow<List<SshTunnelManager.TunnelStatus>>(emptyList())
     val tunnels: StateFlow<List<SshTunnelManager.TunnelStatus>> = _tunnels.asStateFlow()
 
@@ -69,7 +81,9 @@ class SshViewModel : ViewModel() {
         feedAndPublish("Connecting to ${profile.username}@${profile.host}:${profile.port} ...\r\n".toByteArray(Charsets.UTF_8))
 
         tunnelConfigs = profile.tunnels
+        appendLog("VM.connect: 创建新 SshManager")
         val m = SshManager(profile)
+        m.onLog = { msg -> appendLog(msg) }
         manager = m
         viewModelScope.launch { m.state.collect { _state.value = it } }
         viewModelScope.launch { m.message.collect { _message.value = it } }
@@ -142,10 +156,14 @@ class SshViewModel : ViewModel() {
     /** 虚拟键盘逐字符直发（不加回车），用于“输入即发送” */
     fun sendText(text: String) {
         if (text.isEmpty()) return
+        appendLog("VM.sendText: manager=${manager != null}")
+        if (manager == null) { appendLog("VM.sendText: !! manager 为 null，丢弃"); return }
         manager?.sendInput(text)
     }
 
     fun sendKey(sequence: String) {
+        appendLog("VM.sendKey: manager=${manager != null}")
+        if (manager == null) { appendLog("VM.sendKey: !! manager 为 null，丢弃"); return }
         manager?.sendInput(sequence)
         if (_ctrlActive.value || _altActive.value) clearModifiers()
     }

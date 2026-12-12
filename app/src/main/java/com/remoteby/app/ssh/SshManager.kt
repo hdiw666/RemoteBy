@@ -35,10 +35,14 @@ class SshManager(private val profile: ConnectionProfile) {
         private set
     /** 连接成功回调，用于让 ViewModel 应用隧道配置 */
     var onConnected: ((Session) -> Unit)? = null
+    /** 诊断日志回调（由 ViewModel 注入，仅调试开关打开时记录） */
+    var onLog: ((String) -> Unit)? = null
+    private fun log(msg: String) { onLog?.invoke(msg) }
 
     fun connect(cols: Int, rows: Int) {
         _state.value = SshState.CONNECTING
         _message.value = "正在连接 ${profile.host}:${profile.port}"
+        log("connect: 开始 ${profile.username}@${profile.host}:${profile.port}")
         try {
             JSch.setConfig("StrictHostKeyChecking", "no")
             // 认证顺序：配置了私钥则优先公钥，否则优先密码。keyboard-interactive
@@ -80,6 +84,7 @@ class SshManager(private val profile: ConnectionProfile) {
             s.setUserInfo(userInfo)
             if (profile.password.isNotBlank()) s.setPassword(profile.password)
             s.connect(15_000)
+            log("connect: session 已连接 isConnected=${s.isConnected}")
             jsch = j
             session = s
             tunnelManager = SshTunnelManager(s)
@@ -89,6 +94,7 @@ class SshManager(private val profile: ConnectionProfile) {
             try { onConnected?.invoke(s) } catch (_: Exception) {}
             startShell(cols, rows)
         } catch (e: Exception) {
+            log("connect: 失败 ${e.javaClass.simpleName}: ${e.message}")
             _state.value = SshState.ERROR
             _message.value = "连接失败: ${friendlyError(e)}"
         }
@@ -113,14 +119,17 @@ class SshManager(private val profile: ConnectionProfile) {
     }
 
     private fun startShell(cols: Int, rows: Int) {
-        val s = session ?: return
+        val s = session ?: run { log("startShell: session 为 null，跳过"); return }
         try {
             val ch = s.openChannel("shell") as ChannelShell
             ch.setPtyType("xterm-256color")
             ch.setPtySize(cols, rows, 0, 0)
+            log("startShell: 正在连接 shell channel")
             ch.connect(10_000)
+            log("startShell: shell channel 已连接 isConnected=${ch.isConnected}")
             shell = ch
             writer = ch.outputStream
+            log("startShell: writer 已建立 = ${writer != null}")
             running.set(true)
 
             Thread({
@@ -140,6 +149,7 @@ class SshManager(private val profile: ConnectionProfile) {
                 }
             }, "SSH-Shell-Reader").apply { isDaemon = true; start() }
         } catch (e: Exception) {
+            log("startShell: 异常 ${e.javaClass.simpleName}: ${e.message}")
             _state.value = SshState.ERROR
             _message.value = "启动 Shell 失败: ${e.message}"
         }
@@ -150,10 +160,19 @@ class SshManager(private val profile: ConnectionProfile) {
     var onShellClosed: (() -> Unit)? = null
 
     fun sendInput(text: String) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val w = writer
+        log("sendInput: len=${bytes.size} text=[${text.take(12).replace("\r", "\\r").replace("\n", "\\n")}] writer=${w != null} shellConnected=${shell?.isConnected}")
+        if (w == null) {
+            log("sendInput: !! writer 为 null，数据丢弃")
+            return
+        }
         try {
-            writer?.write(text.toByteArray(Charsets.UTF_8))
-            writer?.flush()
-        } catch (_: Exception) {
+            w.write(bytes)
+            w.flush()
+            log("sendInput: 写入成功")
+        } catch (e: Exception) {
+            log("sendInput: !! 写入异常 ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 

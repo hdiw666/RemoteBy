@@ -201,8 +201,11 @@ fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSetting
                 )
             }
 
+            // 诊断日志开关：仅 SSH 终端页开启时记录全链路日志
+            vm.debugLogEnabled = settings.sshDebugLog && tab == 0
+
             when (tab) {
-                0 -> TerminalTab(vm, settings.terminalFont)
+                0 -> TerminalTab(vm, settings.terminalFont, settings.sshDebugLog)
                 1 -> SftpTab(vm)
                 2 -> TunnelTab(vm)
             }
@@ -215,10 +218,12 @@ fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSetting
 }
 
 @Composable
-private fun TerminalTab(vm: SshViewModel, fontId: String) {
+private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
     val lines by vm.lines.collectAsStateWithLifecycle()
     val ctrlActive by vm.ctrlActive.collectAsStateWithLifecycle()
     val altActive by vm.altActive.collectAsStateWithLifecycle()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val debugLines by vm.debugLog.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val terminalFontFamily = TerminalFonts.familyOf(fontId)
 
@@ -235,6 +240,40 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // ===== 诊断日志面板：仅当高级设置开启 SSH 日志时显示 =====
+        if (debugLog) {
+            var logOpen by remember { mutableStateOf(true) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1B3A2B))
+                    .clickable { logOpen = !logOpen }
+                    .padding(4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "SSH 日志  state=${state.name}  （点此${if (logOpen) "收起" else "展开"}）",
+                        color = Color(0xFF7CFC9A), fontSize = 10.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { vm.clearLog() }) {
+                        Text("清空", color = Color(0xFF7CFC9A), fontSize = 10.sp)
+                    }
+                }
+                if (logOpen) {
+                    debugLines.takeLast(12).forEach { Text("· $it", color = Color(0xFFB7FFD0), fontSize = 9.sp) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { vm.sendText("echo REMOTEBY_TEST\r") }) {
+                            Text("发送测试命令", color = Color(0xFFFFD27C), fontSize = 10.sp)
+                        }
+                        TextButton(onClick = { vm.sendKey("\r") }) {
+                            Text("仅发送回车", color = Color(0xFFFFD27C), fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier

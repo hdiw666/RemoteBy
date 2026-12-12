@@ -169,6 +169,17 @@ class RdpEngine(
         try { if (inst != 0L) LibFreeRDP.sendKeyEvent(inst, keycode, down) } catch (_: Throwable) {}
     }
 
+    /** 发送 Unicode 文本（系统输入法上屏的中文/英文/数字），逐字符成对按下/抬起 */
+    fun sendUnicodeText(text: String) {
+        if (inst == 0L || text.isEmpty()) return
+        try {
+            for (cp in text.codePoints().toArray()) {
+                LibFreeRDP.sendUnicodeKeyEvent(inst, cp, true)
+                LibFreeRDP.sendUnicodeKeyEvent(inst, cp, false)
+            }
+        } catch (_: Throwable) {}
+    }
+
     // ============ 供绘制线程读取 ============
     override fun getFramePixels(): IntArray? = framePixels
     override fun getFrameSeq(): Int = frameSeq

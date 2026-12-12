@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -59,10 +64,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -214,9 +224,15 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
     val lines by vm.lines.collectAsStateWithLifecycle()
     val ctrlActive by vm.ctrlActive.collectAsStateWithLifecycle()
     val altActive by vm.altActive.collectAsStateWithLifecycle()
-    var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val terminalFontFamily = TerminalFonts.familyOf(fontId)
+
+    // 隐藏输入框：桥接系统软键盘到本地终端。SSH 在本地跑终端，点击终端区域即可弹出键盘。
+    var inputValue by remember { mutableStateOf(TextFieldValue("")) }
+    // 上一次已提交文本，用于计算增量；不清空，退格才能生效。
+    var lastCommitted by remember { mutableStateOf("") }
+    val textFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) {
@@ -235,6 +251,14 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
                 .fillMaxWidth()
                 .background(Color(0xFF121212))
                 .padding(horizontal = 8.dp, vertical = 6.dp)
+                // 点击终端任意位置弹出系统键盘，无需可见输入框
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    textFocusRequester.requestFocus()
+                    keyboardController?.show()
+                }
         ) {
             items(lines) { line ->
                 Text(
@@ -259,6 +283,7 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
             TermuxKey("Ctrl", active = ctrlActive) { vm.toggleCtrl() }
             TermuxKey("Alt", active = altActive) { vm.toggleAlt() }
             TermuxKey("Tab", active = false) { vm.sendKey("\t") }
+            TermuxKey("Enter", active = false) { vm.sendKey("\r") }
             TermuxKey("−", active = false) { vm.sendKey("-") }
             TermuxKey("/", active = false) { vm.sendKey("/") }
             TermuxKey("|", active = false) { vm.sendKey("|") }
@@ -269,44 +294,48 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
             TermuxKey("→", active = false) { vm.sendKey("\u001b[C") }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { newText ->
-                    // 输入即发送：取本次新增字符直发到终端，不依赖“执行”按钮。
-                    val added = if (newText.length > input.length) newText.drop(input.length) else ""
-                    if (added.isNotEmpty()) {
-                        if (ctrlActive || altActive) {
-                            vm.sendKey(vm.inputWithModifiers(added))
-                        } else {
-                            vm.sendText(added)
+        // 隐藏输入框：完全透明、无边框，接收系统软键盘事件并即时发往本地终端。
+        BasicTextField(
+            value = inputValue,
+            onValueChange = { newValue ->
+                val newText = newValue.text
+                if (newValue.composition != null) {
+                    // 组合中（如拼音未上屏）：只更新，不发往终端，避免拼音字母被误发。
+                    inputValue = newValue
+                } else {
+                    // 组合结束：相对上次稳定文本计算增量。
+                    when {
+                        newText.length > lastCommitted.length -> {
+                            val added = newText.substring(lastCommitted.length)
+                            if (added.isNotEmpty()) {
+                                if ((ctrlActive || altActive) && added.length == 1) {
+                                    vm.sendKey(vm.inputWithModifiers(added))
+                                } else {
+                                    vm.sendText(added)
+                                }
+                            }
+                        }
+                        newText.length < lastCommitted.length -> {
+                            // 退格：终端按删除字符数发送 DEL(0x7f)
+                            repeat(lastCommitted.length - newText.length) { vm.sendKey("\u007f") }
                         }
                     }
-                    input = ""
-                },
-                label = {
-                    Text(
-                        if (ctrlActive || altActive) "Ctrl/Alt 已激活，按手机键盘输入组合键"
-                        else stringResource(R.string.terminal_input_hint_direct)
-                    )
-                },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                    onSend = { vm.sendText("\r"); input = "" }
-                )
+                    lastCommitted = newText
+                    inputValue = newValue
+                }
+            },
+            singleLine = true,
+            modifier = Modifier
+                .size(1.dp)
+                .alpha(0f)
+                .focusRequester(textFocusRequester),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(
+                onSend = { vm.sendKey("\r") },
+                onDone = { vm.sendKey("\r") },
+                onGo = { vm.sendKey("\r") }
             )
-            Button(
-                onClick = { vm.sendText("\r"); input = "" },
-                modifier = Modifier.padding(start = 8.dp)
-            ) { Text("回车") }
-        }
+        )
     }
 }
 

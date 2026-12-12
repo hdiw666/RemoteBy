@@ -10,12 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -35,9 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,6 +99,11 @@ fun RdpScreen(
 
     val surfaceRef = remember { mutableStateOf<RdpSurfaceView?>(null) }
     var keyboardExpanded by remember { mutableStateOf(true) }
+    // 隐藏输入框：桥接系统软键盘到远端桌面，与 VNC 相同状态机（组合输入/退格/回车）
+    var inputValue by remember { mutableStateOf(TextFieldValue("")) }
+    var lastCommitted by remember { mutableStateOf("") }
+    val textFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     Scaffold(
         topBar = {
@@ -153,6 +168,29 @@ fun RdpScreen(
                 }
             }
 
+            // 控制栏：折叠键盘 + 弹出系统输入法键盘（与 VNC 对齐）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(onClick = { keyboardExpanded = !keyboardExpanded }) {
+                    Icon(
+                        if (keyboardExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                        contentDescription = if (keyboardExpanded) "折叠键盘" else "展开键盘"
+                    )
+                }
+                IconButton(onClick = {
+                    textFocusRequester.requestFocus()
+                    keyboardController?.show()
+                }) {
+                    Icon(Icons.Default.Keyboard, contentDescription = "弹出输入法键盘")
+                }
+            }
+
             if (keyboardExpanded) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
@@ -172,6 +210,41 @@ fun RdpScreen(
                     RdpKey("Win", KeyEvent.KEYCODE_META_LEFT, vm)
                 }
             }
+
+            // 隐藏输入框：完全透明、无边框，接收系统软键盘并即时发往远端。
+            BasicTextField(
+                value = inputValue,
+                onValueChange = { newValue ->
+                    val newText = newValue.text
+                    if (newValue.composition != null) {
+                        // 组合中（如拼音未上屏）：只更新，不发往远端。
+                        inputValue = newValue
+                    } else {
+                        when {
+                            newText.length > lastCommitted.length -> {
+                                val added = newText.substring(lastCommitted.length)
+                                if (added.isNotEmpty()) vm.sendText(added)
+                            }
+                            newText.length < lastCommitted.length -> {
+                                repeat(lastCommitted.length - newText.length) { rdpTapKey(KeyEvent.KEYCODE_DEL, vm) }
+                            }
+                        }
+                        lastCommitted = newText
+                        inputValue = newValue
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .size(1.dp)
+                    .alpha(0f)
+                    .focusRequester(textFocusRequester),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(
+                    onSend = { rdpTapKey(KeyEvent.KEYCODE_ENTER, vm) },
+                    onDone = { rdpTapKey(KeyEvent.KEYCODE_ENTER, vm) },
+                    onGo = { rdpTapKey(KeyEvent.KEYCODE_ENTER, vm) }
+                )
+            )
         }
     }
 
@@ -187,7 +260,12 @@ fun RdpScreen(
 @Composable
 private fun RdpKey(label: String, keycode: Int, vm: RdpViewModel) {
     FilledTonalButton(
-        onClick = { vm.sendKey(keycode, true); vm.sendKey(keycode, false) },
+        onClick = { rdpTapKey(keycode, vm) },
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
     ) { Text(label) }
+}
+
+private fun rdpTapKey(keycode: Int, vm: RdpViewModel) {
+    vm.sendKey(keycode, true)
+    vm.sendKey(keycode, false)
 }

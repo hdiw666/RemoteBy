@@ -52,6 +52,7 @@ class RdpViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sendPointer(x: Int, y: Int, mask: Int) { engine?.sendPointer(x, y, mask) }
     fun sendKey(keycode: Int, down: Boolean) { engine?.sendKey(keycode, down) }
+    fun sendText(text: String) { engine?.sendUnicodeText(text) }
 
     fun disconnect() {
         engine?.disconnect()

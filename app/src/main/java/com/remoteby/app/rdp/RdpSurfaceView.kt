@@ -78,6 +78,9 @@ class RdpSurfaceView @JvmOverloads constructor(
     fun setOnPointerListener(l: (x: Int, y: Int, mask: Int) -> Unit) { pointerListener = l }
     fun render() { dirty = true }
 
+    /** 当前显示缩放（fit × 用户捏合缩放），供独立触摸板把屏幕位移折算为远端像素 */
+    fun getDisplayScale(): Float = fitScale * userScale
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         running.set(true)
         drawThread = Thread({ drawLoop() }, "RDP-Draw").apply { isDaemon = true; start() }

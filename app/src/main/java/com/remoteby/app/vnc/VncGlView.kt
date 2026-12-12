@@ -18,10 +18,11 @@ import kotlin.math.min
 /**
  * VNC 输入模式：
  * - MOUSE    : 虚拟鼠标（默认）。手指位置映射为远端绝对坐标，按下=左键拖动，长按=右键。
- * - TOUCHPAD : 触摸板相对模式。手指滑动产生相对位移，不按键；轻点=左键，长按=右键。
+ * - TOUCHPAD : 触摸板相对模式（画面内滑动）。手指滑动产生相对位移；轻点=左键，长按=右键。
+ * - TRACKPAD : 独立触摸板模式。画面仅查看/缩放/平移，指针由画面下方的独立触摸板区域控制。
  * - CLICK    : 点击模式。轻触即移动指针到该点并单击左键，拖动只平移画面；长按=右键。
  */
-enum class VncInputMode { MOUSE, TOUCHPAD, CLICK }
+enum class VncInputMode { MOUSE, TOUCHPAD, TRACKPAD, CLICK }
 
 /**
  * 基于 OpenGL ES 的 VNC 画面视图：AVNC 的 libnative-vnc.so 直接把帧缓冲
@@ -78,6 +79,7 @@ class VncGlView @JvmOverloads constructor(
     private val gestureDetector = GestureDetector(context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onLongPress(e: MotionEvent) {
+                if (inputMode == VncInputMode.TRACKPAD) return // 画面仅查看，右键由独立触摸板长按产生
                 longPressFired = true
                 val (x, y) = if (inputMode == VncInputMode.TOUCHPAD) virtualX to virtualY else map(e.x, e.y)
                 pointerListener?.invoke(x, y, 4) // 右键按下
@@ -120,8 +122,12 @@ class VncGlView @JvmOverloads constructor(
 
     fun setInputMode(mode: VncInputMode) {
         if (mode != inputMode) {
-            // 离开触摸板模式时务必关闭“忽略服务端指针”，否则绝对模式光标会被冻结
-            if (inputMode == VncInputMode.TOUCHPAD) engineProvider()?.setIgnoreServerPointer(false)
+            // 离开相对模式时务必关闭“忽略服务端指针”，否则绝对模式光标会被冻结
+            if (inputMode == VncInputMode.TOUCHPAD || inputMode == VncInputMode.TRACKPAD) {
+                engineProvider()?.setIgnoreServerPointer(false)
+            }
+            // 进入独立触摸板模式：忽略服务端指针回传，由触摸板区独占控制光标
+            if (mode == VncInputMode.TRACKPAD) engineProvider()?.setIgnoreServerPointer(true)
         }
         inputMode = mode
         accumX = 0f
@@ -133,6 +139,25 @@ class VncGlView @JvmOverloads constructor(
     }
 
     fun getInputMode(): VncInputMode = inputMode
+
+    /**
+     * 独立触摸板区域调用：按当前显示缩放把屏幕位移折算为远端像素，移动虚拟指针。
+     * 复用相对模式的亚像素残差与边界约束，保证手感与画面内滑动一致。
+     */
+    fun movePointerRelative(dx: Float, dy: Float) {
+        val scale = currentScale()
+        if (scale <= 0f) return
+        accumX += dx / scale
+        accumY += dy / scale
+        val stepX = accumX.toInt()
+        val stepY = accumY.toInt()
+        if (stepX == 0 && stepY == 0) return
+        accumX -= stepX
+        accumY -= stepY
+        virtualX = (virtualX + stepX).coerceIn(0, (frameW - 1).coerceAtLeast(0))
+        virtualY = (virtualY + stepY).coerceIn(0, (frameH - 1).coerceAtLeast(0))
+        engineProvider()?.movePointer(virtualX, virtualY)
+    }
 
     fun notifyFrameUpdated() {
         requestRender()
@@ -195,6 +220,7 @@ class VncGlView @JvmOverloads constructor(
                             eng.setIgnoreServerPointer(true)
                         }
                     }
+                    VncInputMode.TRACKPAD -> { /* 画面仅查看：按下先不发送，拖动平移画面 */ }
                     VncInputMode.CLICK -> { /* 按下先不发送，等待判定点击/拖动 */ }
                 }
             }
@@ -231,8 +257,8 @@ class VncGlView @JvmOverloads constructor(
                             }
                         }
                     }
-                    VncInputMode.CLICK -> {
-                        // 拖动只平移画面，不发送鼠标事件
+                    VncInputMode.TRACKPAD, VncInputMode.CLICK -> {
+                        // 拖动只平移画面，不发送鼠标事件（指针由独立触摸板控制）
                         panX += dx
                         panY += dy
                     }
@@ -262,6 +288,7 @@ class VncGlView @JvmOverloads constructor(
                             pointerListener?.invoke(downPointerX, downPointerY, 0)
                         }
                     }
+                    VncInputMode.TRACKPAD -> { /* 画面仅查看，指针操作交给独立触摸板区 */ }
                 }
             }
         }

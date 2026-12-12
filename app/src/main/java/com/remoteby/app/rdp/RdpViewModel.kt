@@ -50,7 +50,29 @@ class RdpViewModel(app: Application) : AndroidViewModel(app) {
 
     fun getEngine(): RdpEngine? = engine
 
-    fun sendPointer(x: Int, y: Int, mask: Int) { engine?.sendPointer(x, y, mask) }
+    // 当前指针坐标（RDP native 无查询接口，由 UI 层触摸/触摸板维护）
+    private var lastX = 0
+    private var lastY = 0
+
+    fun sendPointer(x: Int, y: Int, mask: Int) {
+        if (mask != 0) { lastX = x; lastY = y }
+        engine?.sendPointer(x, y, mask)
+    }
+
+    /** 仅移动指针（不发按键） */
+    fun movePointer(x: Int, y: Int) {
+        lastX = x; lastY = y
+        engine?.sendPointer(x, y, 0)
+    }
+
+    fun getPointer(): Pair<Int, Int> = lastX to lastY
+
+    /** 在当前指针位置点击，掩码同 VNC：1=左 2=中 4=右 8=滚轮上 16=滚轮下 */
+    fun mouseClick(mask: Int) {
+        engine?.sendPointer(lastX, lastY, mask)
+        engine?.sendPointer(lastX, lastY, 0)
+    }
+
     fun sendKey(keycode: Int, down: Boolean) { engine?.sendKey(keycode, down) }
     fun sendText(text: String) { engine?.sendUnicodeText(text) }
 

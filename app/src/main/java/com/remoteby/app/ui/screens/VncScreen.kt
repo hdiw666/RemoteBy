@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Keyboard
@@ -42,14 +40,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,6 +50,9 @@ import com.remoteby.app.R
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.data.ConnectionRepository
+import com.remoteby.app.ui.components.ImeBridge
+import com.remoteby.app.ui.components.TouchpadArea
+import com.remoteby.app.ui.components.rememberImeBridgeController
 import com.remoteby.app.vnc.RfbClient
 import com.remoteby.app.vnc.VncInputMode
 import com.remoteby.app.vnc.VncState
@@ -66,6 +61,7 @@ import com.remoteby.app.vnc.VncViewModel
 
 private fun parseVncInputMode(value: String): VncInputMode = when (value) {
     "touchpad" -> VncInputMode.TOUCHPAD
+    "trackpad" -> VncInputMode.TRACKPAD
     "click" -> VncInputMode.CLICK
     else -> VncInputMode.MOUSE
 }
@@ -134,15 +130,11 @@ fun VncScreen(
     val frameTick by vm.frameTick.collectAsStateWithLifecycle()
 
     val glRef = remember { mutableStateOf<VncGlView?>(null) }
-    var inputValue by remember { mutableStateOf(TextFieldValue("")) }
     var keyboardExpanded by remember { mutableStateOf(true) }
     var showShortcutMenu by remember { mutableStateOf(false) }
     var showMouseMenu by remember { mutableStateOf(false) }
-    // 隐藏输入框：负责接收系统软键盘输入并即时发往远端
-    val textFocusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-    // 上一次已提交（非组合中）的文本，用于计算本次增量；不清空，退格才能生效
-    var lastCommitted by remember { mutableStateOf("") }
+    // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
+    val ime = rememberImeBridgeController()
 
     Scaffold(
         topBar = {
@@ -219,6 +211,16 @@ fun VncScreen(
                 }
             }
 
+            // ===== 独立触摸板区域（笔记本手感）：画面仅查看，指针由此区控制 =====
+            if (inputMode == "trackpad") {
+                TouchpadArea(
+                    onMove = { dx, dy -> glRef.value?.movePointerRelative(dx, dy) },
+                    onTap = { vm.mouseClick(1) },
+                    onLongPress = { vm.mouseClick(4) },
+                    onDoubleTap = { vm.mouseClick(1); vm.mouseClick(1) }
+                )
+            }
+
             // ===== 虚拟键盘工具条：折叠 + 模式切换 + 鼠标/快捷键菜单 =====
             Column(modifier = Modifier.fillMaxWidth()) {
                 // 控制栏：折叠、鼠标菜单、快捷键菜单
@@ -236,11 +238,7 @@ fun VncScreen(
                             contentDescription = if (keyboardExpanded) "折叠键盘" else "展开键盘"
                         )
                     }
-                    IconButton(onClick = {
-                        // 折叠状态下也可用：请求隐藏输入框焦点并主动弹出系统软键盘
-                        textFocusRequester.requestFocus()
-                        keyboardController?.show()
-                    }) {
+                    IconButton(onClick = { ime.requestFocusAndShowKeyboard() }) {
                         Icon(Icons.Default.Keyboard, contentDescription = "弹出输入法键盘")
                     }
                     FilterChip(
@@ -268,7 +266,8 @@ fun VncScreen(
                     Text("输入:", style = MaterialTheme.typography.labelSmall)
                     listOf(
                         "mouse" to "鼠标",
-                        "touchpad" to "触摸板",
+                        "trackpad" to "触摸板",
+                        "touchpad" to "画板滑动",
                         "click" to "点击"
                     ).forEach { (id, label) ->
                         FilterChip(
@@ -300,48 +299,12 @@ fun VncScreen(
                     })
                 }
 
-                // 隐藏输入框：完全透明、无边框，仅用于接收系统软键盘输入并即时发往远端。
-                // 点击上方「键盘」按钮时请求焦点并弹出软键盘，折叠状态下同样可用。
-                BasicTextField(
-                    value = inputValue,
-                    onValueChange = { newValue ->
-                        val newText = newValue.text
-                        if (newValue.composition != null) {
-                            // 输入法正在组合（如拼音 "nihao" 尚未上屏）：
-                            // 只更新框内容，不发往远端，否则拼音字母会被误发且打断输入法。
-                            inputValue = newValue
-                        } else {
-                            // 组合已结束（字符上屏，或英文直接输入）：计算相对上次稳定文本的增量。
-                            when {
-                                newText.length > lastCommitted.length -> {
-                                    // 新增字符：发送增量部分（中文上屏后一次发送整段）
-                                    val added = newText.substring(lastCommitted.length)
-                                    if (added.isNotEmpty()) vm.sendText(added)
-                                }
-                                newText.length < lastCommitted.length -> {
-                                    // 退格删除：把被删掉的字符数映射为同等数量的 BackSpace
-                                    repeat(lastCommitted.length - newText.length) {
-                                        tapKey(RfbClient.KEY_BACKSPACE, vm)
-                                    }
-                                }
-                            }
-                            lastCommitted = newText
-                            inputValue = newValue
-                        }
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .size(1.dp)
-                        .alpha(0f)
-                        .focusRequester(textFocusRequester),
-                    // 该 Compose 版本无 ImeAction.Enter；用 Send 保证输入法回调 onSend，
-                    // 行为上映射为远端回车键（KEY_RETURN），键帽显示为"发送/回车"图标。
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                        onSend = { tapKey(RfbClient.KEY_RETURN, vm) },
-                        onDone = { tapKey(RfbClient.KEY_RETURN, vm) },
-                        onGo = { tapKey(RfbClient.KEY_RETURN, vm) }
-                    )
+                // 原生输入法桥接：拼音组合中不发送，选字上屏后整段发往远端；退格/回车映射为远端按键
+                ImeBridge(
+                    controller = ime,
+                    onText = { text -> vm.sendText(text) },
+                    onBackspace = { tapKey(RfbClient.KEY_BACKSPACE, vm) },
+                    onEnter = { tapKey(RfbClient.KEY_RETURN, vm) }
                 )
             }
         }

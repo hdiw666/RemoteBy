@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -41,18 +38,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.remoteby.app.data.AppSettings
+import com.remoteby.app.ui.components.ImeBridge
+import com.remoteby.app.ui.components.TouchpadArea
+import com.remoteby.app.ui.components.rememberImeBridgeController
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.rdp.RdpState
@@ -99,11 +93,20 @@ fun RdpScreen(
 
     val surfaceRef = remember { mutableStateOf<RdpSurfaceView?>(null) }
     var keyboardExpanded by remember { mutableStateOf(true) }
-    // 隐藏输入框：桥接系统软键盘到远端桌面，与 VNC 相同状态机（组合输入/退格/回车）
-    var inputValue by remember { mutableStateOf(TextFieldValue("")) }
-    var lastCommitted by remember { mutableStateOf("") }
-    val textFocusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
+    var showMouseMenu by remember { mutableStateOf(false) }
+    var showShortcutMenu by remember { mutableStateOf(false) }
+    var keyboardLayout by remember { mutableStateOf("simple") }
+    var trackpadEnabled by remember { mutableStateOf(false) }
+    // 独立触摸板虚拟指针坐标（进入时用画面中心初始化）
+    var padPointer by remember { mutableStateOf(0 to 0) }
+    // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
+    val ime = rememberImeBridgeController()
+
+    LaunchedEffect(frameW, frameH) {
+        if (frameW > 0 && frameH > 0 && padPointer == (0 to 0)) {
+            padPointer = frameW / 2 to frameH / 2
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -168,7 +171,24 @@ fun RdpScreen(
                 }
             }
 
-            // 控制栏：折叠键盘 + 弹出系统输入法键盘（与 VNC 对齐）
+            // 独立触摸板区域（笔记本手感）：滑动移动指针，轻点左键，长按右键
+            if (trackpadEnabled) {
+                TouchpadArea(
+                    onMove = { dx, dy ->
+                        val scale = (surfaceRef.value?.getDisplayScale() ?: 1f).coerceAtLeast(0.1f)
+                        val (px, py) = padPointer
+                        val nx = (px + dx / scale).toInt().coerceIn(0, (frameW - 1).coerceAtLeast(0))
+                        val ny = (py + dy / scale).toInt().coerceIn(0, (frameH - 1).coerceAtLeast(0))
+                        padPointer = nx to ny
+                        vm.movePointer(nx, ny)
+                    },
+                    onTap = { vm.mouseClick(1) },
+                    onLongPress = { vm.mouseClick(4) },
+                    onDoubleTap = { vm.mouseClick(1); vm.mouseClick(1) }
+                )
+            }
+
+            // 控制栏：折叠/键盘/鼠标菜单/快捷键菜单/独立触摸板（与 VNC 对齐）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -183,67 +203,57 @@ fun RdpScreen(
                         contentDescription = if (keyboardExpanded) "折叠键盘" else "展开键盘"
                     )
                 }
-                IconButton(onClick = {
-                    textFocusRequester.requestFocus()
-                    keyboardController?.show()
-                }) {
+                IconButton(onClick = { ime.requestFocusAndShowKeyboard() }) {
                     Icon(Icons.Default.Keyboard, contentDescription = "弹出输入法键盘")
                 }
+                androidx.compose.material3.FilterChip(
+                    selected = showMouseMenu,
+                    onClick = { showMouseMenu = !showMouseMenu; if (showMouseMenu) showShortcutMenu = false },
+                    label = { Text("鼠标") }
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = showShortcutMenu,
+                    onClick = { showShortcutMenu = !showShortcutMenu; if (showShortcutMenu) showMouseMenu = false },
+                    label = { Text("快捷键") }
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = trackpadEnabled,
+                    onClick = { trackpadEnabled = !trackpadEnabled },
+                    label = { Text("触摸板") }
+                )
+            }
+
+            // 鼠标菜单（与 VNC 一致）
+            if (showMouseMenu) {
+                RdpMouseMenu(vm = vm)
+            }
+
+            // 快捷键菜单（组合键）
+            if (showShortcutMenu) {
+                RdpShortcutMenu(vm = vm)
             }
 
             if (keyboardExpanded) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    RdpKey("Esc", KeyEvent.KEYCODE_ESCAPE, vm)
-                    RdpKey("Tab", KeyEvent.KEYCODE_TAB, vm)
-                    RdpKey("Enter", KeyEvent.KEYCODE_ENTER, vm)
-                    RdpKey("⌫", KeyEvent.KEYCODE_DEL, vm)
-                    RdpKey("←", KeyEvent.KEYCODE_DPAD_LEFT, vm)
-                    RdpKey("↑", KeyEvent.KEYCODE_DPAD_UP, vm)
-                    RdpKey("↓", KeyEvent.KEYCODE_DPAD_DOWN, vm)
-                    RdpKey("→", KeyEvent.KEYCODE_DPAD_RIGHT, vm)
-                    RdpKey("Ctrl", KeyEvent.KEYCODE_CTRL_LEFT, vm)
-                    RdpKey("Alt", KeyEvent.KEYCODE_ALT_LEFT, vm)
-                    RdpKey("Shift", KeyEvent.KEYCODE_SHIFT_LEFT, vm)
-                    RdpKey("Win", KeyEvent.KEYCODE_META_LEFT, vm)
-                }
+                RdpKeyBar(vm = vm, layout = keyboardLayout, onLayoutChange = { keyboardLayout = it })
             }
 
-            // 隐藏输入框：完全透明、无边框，接收系统软键盘并即时发往远端。
-            BasicTextField(
-                value = inputValue,
-                onValueChange = { newValue ->
-                    val newText = newValue.text
-                    if (newValue.composition != null) {
-                        // 组合中（如拼音未上屏）：只更新，不发往远端。
-                        inputValue = newValue
-                    } else {
-                        when {
-                            newText.length > lastCommitted.length -> {
-                                val added = newText.substring(lastCommitted.length)
-                                if (added.isNotEmpty()) vm.sendText(added)
-                            }
-                            newText.length < lastCommitted.length -> {
-                                repeat(lastCommitted.length - newText.length) { rdpTapKey(KeyEvent.KEYCODE_DEL, vm) }
-                            }
-                        }
-                        lastCommitted = newText
-                        inputValue = newValue
+            // 原生输入法桥接：拼音组合中不发送，选字上屏后整段发往远端；退格/回车/方向键映射为远端按键
+            ImeBridge(
+                controller = ime,
+                onText = { text -> vm.sendText(text) },
+                onBackspace = { rdpTapKey(KeyEvent.KEYCODE_DEL, vm) },
+                onEnter = { rdpTapKey(KeyEvent.KEYCODE_ENTER, vm) },
+                onSpecialKey = { keyCode ->
+                    val mapped = when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP -> KeyEvent.KEYCODE_DPAD_UP
+                        KeyEvent.KEYCODE_DPAD_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+                        KeyEvent.KEYCODE_DPAD_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+                        KeyEvent.KEYCODE_TAB -> KeyEvent.KEYCODE_TAB
+                        else -> null
                     }
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .size(1.dp)
-                    .alpha(0f)
-                    .focusRequester(textFocusRequester),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(
-                    onSend = { rdpTapKey(KeyEvent.KEYCODE_ENTER, vm) },
-                    onDone = { rdpTapKey(KeyEvent.KEYCODE_ENTER, vm) },
-                    onGo = { rdpTapKey(KeyEvent.KEYCODE_ENTER, vm) }
-                )
+                    if (mapped != null) { rdpTapKey(mapped, vm); true } else false
+                }
             )
         }
     }
@@ -268,4 +278,118 @@ private fun RdpKey(label: String, keycode: Int, vm: RdpViewModel) {
 private fun rdpTapKey(keycode: Int, vm: RdpViewModel) {
     vm.sendKey(keycode, true)
     vm.sendKey(keycode, false)
+}
+
+/** 组合键：按住修饰键 -> 目标键 -> 释放修饰键 */
+private fun rdpCombo(modifier: Int, key: Int, vm: RdpViewModel) {
+    vm.sendKey(modifier, true)
+    vm.sendKey(key, true)
+    vm.sendKey(key, false)
+    vm.sendKey(modifier, false)
+}
+
+/** 布局切换 + 虚拟键盘（对齐 VNC 的简洁/完整与多修饰键体验） */
+@Composable
+private fun RdpKeyBar(vm: RdpViewModel, layout: String, onLayoutChange: (String) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("布局:", style = MaterialTheme.typography.labelSmall)
+            listOf("simple" to "简洁", "full" to "完整").forEach { (id, label) ->
+                androidx.compose.material3.FilterChip(
+                    selected = layout == id,
+                    onClick = { if (layout != id) onLayoutChange(id) },
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            RdpKey("Esc", KeyEvent.KEYCODE_ESCAPE, vm)
+            RdpKey("Tab", KeyEvent.KEYCODE_TAB, vm)
+            RdpKey("Enter", KeyEvent.KEYCODE_ENTER, vm)
+            RdpKey("⌫", KeyEvent.KEYCODE_DEL, vm)
+            RdpKey("←", KeyEvent.KEYCODE_DPAD_LEFT, vm)
+            RdpKey("↑", KeyEvent.KEYCODE_DPAD_UP, vm)
+            RdpKey("↓", KeyEvent.KEYCODE_DPAD_DOWN, vm)
+            RdpKey("→", KeyEvent.KEYCODE_DPAD_RIGHT, vm)
+            RdpKey("Ctrl", KeyEvent.KEYCODE_CTRL_LEFT, vm)
+            RdpKey("Alt", KeyEvent.KEYCODE_ALT_LEFT, vm)
+            RdpKey("Shift", KeyEvent.KEYCODE_SHIFT_LEFT, vm)
+            RdpKey("Win", KeyEvent.KEYCODE_META_LEFT, vm)
+        }
+
+        if (layout == "full") {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                RdpKey("Del", KeyEvent.KEYCODE_DEL, vm)
+                RdpKey("Home", KeyEvent.KEYCODE_MOVE_HOME, vm)
+                RdpKey("End", KeyEvent.KEYCODE_MOVE_END, vm)
+                RdpKey("PgUp", KeyEvent.KEYCODE_PAGE_UP, vm)
+                RdpKey("PgDn", KeyEvent.KEYCODE_PAGE_DOWN, vm)
+                RdpKey("Space", KeyEvent.KEYCODE_SPACE, vm)
+                RdpKey("A", KeyEvent.KEYCODE_A, vm)
+                RdpKey("Z", KeyEvent.KEYCODE_Z, vm)
+                RdpKey("X", KeyEvent.KEYCODE_X, vm)
+                RdpKey("C", KeyEvent.KEYCODE_C, vm)
+                RdpKey("V", KeyEvent.KEYCODE_V, vm)
+            }
+        }
+    }
+}
+
+/** 鼠标菜单（与 VNC 一致，掩码 1=左 2=中 4=右 8=滚轮上 16=滚轮下） */
+@Composable
+private fun RdpMouseMenu(vm: RdpViewModel) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Text("鼠标（点击画面定位后使用）", style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilledTonalButton(onClick = { vm.mouseClick(1) }) { Text("左键") }
+            FilledTonalButton(onClick = { vm.mouseClick(2) }) { Text("中键") }
+            FilledTonalButton(onClick = { vm.mouseClick(4) }) { Text("右键") }
+            FilledTonalButton(onClick = { vm.mouseClick(8) }) { Text("滚轮↑") }
+            FilledTonalButton(onClick = { vm.mouseClick(16) }) { Text("滚轮↓") }
+            FilledTonalButton(onClick = { vm.mouseClick(1); vm.mouseClick(1) }) { Text("双击") }
+        }
+    }
+}
+
+/** 快捷键菜单：集中放置常用组合键 */
+@Composable
+private fun RdpShortcutMenu(vm: RdpViewModel) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Text("组合快捷键", style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilledTonalButton(onClick = { rdpCombo(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_C, vm) }) { Text("Ctrl+C") }
+            FilledTonalButton(onClick = { rdpCombo(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_V, vm) }) { Text("Ctrl+V") }
+            FilledTonalButton(onClick = { rdpCombo(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_X, vm) }) { Text("Ctrl+X") }
+            FilledTonalButton(onClick = { rdpCombo(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_A, vm) }) { Text("Ctrl+A") }
+            FilledTonalButton(onClick = { rdpCombo(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_Z, vm) }) { Text("Ctrl+Z") }
+            FilledTonalButton(onClick = { rdpCombo(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_S, vm) }) { Text("Ctrl+S") }
+            FilledTonalButton(onClick = { rdpCombo(KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_TAB, vm) }) { Text("Alt+Tab") }
+            FilledTonalButton(onClick = {
+                vm.sendKey(KeyEvent.KEYCODE_CTRL_LEFT, true); vm.sendKey(KeyEvent.KEYCODE_ALT_LEFT, true)
+                rdpTapKey(KeyEvent.KEYCODE_DEL, vm)
+                vm.sendKey(KeyEvent.KEYCODE_ALT_LEFT, false); vm.sendKey(KeyEvent.KEYCODE_CTRL_LEFT, false)
+            }) { Text("Ctrl+Alt+Del") }
+            FilledTonalButton(onClick = { rdpCombo(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_R, vm) }) { Text("Win+R") }
+        }
+    }
 }

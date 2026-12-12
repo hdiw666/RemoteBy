@@ -1,5 +1,6 @@
 package com.remoteby.app.ui.screens
 
+import android.view.KeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -14,14 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -64,15 +63,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,6 +81,8 @@ import com.remoteby.app.ssh.SftpEntry
 import com.remoteby.app.ssh.SshTunnelManager
 import com.remoteby.app.ssh.SshState
 import com.remoteby.app.ssh.SshViewModel
+import com.remoteby.app.ui.components.ImeBridge
+import com.remoteby.app.ui.components.rememberImeBridgeController
 import com.remoteby.app.ui.theme.TerminalFonts
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -227,12 +222,8 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
     val listState = rememberLazyListState()
     val terminalFontFamily = TerminalFonts.familyOf(fontId)
 
-    // 隐藏输入框：桥接系统软键盘到本地终端。SSH 在本地跑终端，点击终端区域即可弹出键盘。
-    var inputValue by remember { mutableStateOf(TextFieldValue("")) }
-    // 上一次已提交文本，用于计算增量；不清空，退格才能生效。
-    var lastCommitted by remember { mutableStateOf("") }
-    val textFocusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
+    // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
+    val ime = rememberImeBridgeController()
 
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) {
@@ -256,8 +247,7 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
-                    textFocusRequester.requestFocus()
-                    keyboardController?.show()
+                    ime.requestFocusAndShowKeyboard()
                 }
         ) {
             items(lines) { line ->
@@ -294,47 +284,28 @@ private fun TerminalTab(vm: SshViewModel, fontId: String) {
             TermuxKey("→", active = false) { vm.sendKey("\u001b[C") }
         }
 
-        // 隐藏输入框：完全透明、无边框，接收系统软键盘事件并即时发往本地终端。
-        BasicTextField(
-            value = inputValue,
-            onValueChange = { newValue ->
-                val newText = newValue.text
-                if (newValue.composition != null) {
-                    // 组合中（如拼音未上屏）：只更新，不发往终端，避免拼音字母被误发。
-                    inputValue = newValue
+        // 原生输入法桥接：拼音组合中不发送，选字上屏后整段发往终端；退格/回车/方向键映射为终端序列
+        ImeBridge(
+            controller = ime,
+            onText = { text ->
+                if ((ctrlActive || altActive) && text.length == 1) {
+                    vm.sendKey(vm.inputWithModifiers(text))
                 } else {
-                    // 组合结束：相对上次稳定文本计算增量。
-                    when {
-                        newText.length > lastCommitted.length -> {
-                            val added = newText.substring(lastCommitted.length)
-                            if (added.isNotEmpty()) {
-                                if ((ctrlActive || altActive) && added.length == 1) {
-                                    vm.sendKey(vm.inputWithModifiers(added))
-                                } else {
-                                    vm.sendText(added)
-                                }
-                            }
-                        }
-                        newText.length < lastCommitted.length -> {
-                            // 退格：终端按删除字符数发送 DEL(0x7f)
-                            repeat(lastCommitted.length - newText.length) { vm.sendKey("\u007f") }
-                        }
-                    }
-                    lastCommitted = newText
-                    inputValue = newValue
+                    vm.sendText(text)
                 }
             },
-            singleLine = true,
-            modifier = Modifier
-                .size(1.dp)
-                .alpha(0f)
-                .focusRequester(textFocusRequester),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(
-                onSend = { vm.sendKey("\r") },
-                onDone = { vm.sendKey("\r") },
-                onGo = { vm.sendKey("\r") }
-            )
+            onBackspace = { vm.sendKey("\u007f") },
+            onEnter = { vm.sendKey("\r") },
+            onSpecialKey = { keyCode ->
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> { vm.sendKey("\u001b[A"); true }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> { vm.sendKey("\u001b[B"); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { vm.sendKey("\u001b[D"); true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { vm.sendKey("\u001b[C"); true }
+                    KeyEvent.KEYCODE_TAB -> { vm.sendKey("\t"); true }
+                    else -> false
+                }
+            }
         )
     }
 }

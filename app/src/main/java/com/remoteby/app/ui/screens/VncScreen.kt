@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -133,13 +134,15 @@ fun VncScreen(
     val frameTick by vm.frameTick.collectAsStateWithLifecycle()
 
     val glRef = remember { mutableStateOf<VncGlView?>(null) }
-    var inputText by remember { mutableStateOf("") }
+    var inputValue by remember { mutableStateOf(TextFieldValue("")) }
     var keyboardExpanded by remember { mutableStateOf(true) }
     var showShortcutMenu by remember { mutableStateOf(false) }
     var showMouseMenu by remember { mutableStateOf(false) }
     // 隐藏输入框：负责接收系统软键盘输入并即时发往远端
     val textFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    // 上一次已提交（非组合中）的文本，用于计算本次增量；不清空，退格才能生效
+    var lastCommitted by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -300,22 +303,44 @@ fun VncScreen(
                 // 隐藏输入框：完全透明、无边框，仅用于接收系统软键盘输入并即时发往远端。
                 // 点击上方「键盘」按钮时请求焦点并弹出软键盘，折叠状态下同样可用。
                 BasicTextField(
-                    value = inputText,
-                    onValueChange = { newText ->
-                        // 输入即发送：把本次新增的字符立即发到远端，然后清空输入框。
-                        val added = if (newText.length > inputText.length)
-                            newText.substring(inputText.length) else ""
-                        if (added.isNotEmpty()) vm.sendText(added)
-                        inputText = ""
+                    value = inputValue,
+                    onValueChange = { newValue ->
+                        val newText = newValue.text
+                        if (newValue.composition != null) {
+                            // 输入法正在组合（如拼音 "nihao" 尚未上屏）：
+                            // 只更新框内容，不发往远端，否则拼音字母会被误发且打断输入法。
+                            inputValue = newValue
+                        } else {
+                            // 组合已结束（字符上屏，或英文直接输入）：计算相对上次稳定文本的增量。
+                            when {
+                                newText.length > lastCommitted.length -> {
+                                    // 新增字符：发送增量部分（中文上屏后一次发送整段）
+                                    val added = newText.substring(lastCommitted.length)
+                                    if (added.isNotEmpty()) vm.sendText(added)
+                                }
+                                newText.length < lastCommitted.length -> {
+                                    // 退格删除：把被删掉的字符数映射为同等数量的 BackSpace
+                                    repeat(lastCommitted.length - newText.length) {
+                                        tapKey(RfbClient.KEY_BACKSPACE, vm)
+                                    }
+                                }
+                            }
+                            lastCommitted = newText
+                            inputValue = newValue
+                        }
                     },
                     singleLine = true,
                     modifier = Modifier
                         .size(1.dp)
                         .alpha(0f)
                         .focusRequester(textFocusRequester),
+                    // 该 Compose 版本无 ImeAction.Enter；用 Send 保证输入法回调 onSend，
+                    // 行为上映射为远端回车键（KEY_RETURN），键帽显示为"发送/回车"图标。
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                        onSend = { inputText = "" }
+                        onSend = { tapKey(RfbClient.KEY_RETURN, vm) },
+                        onDone = { tapKey(RfbClient.KEY_RETURN, vm) },
+                        onGo = { tapKey(RfbClient.KEY_RETURN, vm) }
                     )
                 )
             }

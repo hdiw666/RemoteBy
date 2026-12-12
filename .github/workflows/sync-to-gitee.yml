@@ -1,0 +1,39 @@
+name: Sync to Gitee
+
+# 每次 push 到 main 分支后，自动镜像同步到 Gitee 的 master 分支
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout 完整代码（含历史）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 配置 SSH 与 Gitee 主机密钥
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$GITEE_SSH_KEY" > ~/.ssh/id_ed25519_gitee
+          chmod 600 ~/.ssh/id_ed25519_gitee
+          echo "$GITEE_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          git config --global core.sshCommand "ssh -i ~/.ssh/id_ed25519_gitee -o IdentitiesOnly=yes"
+        env:
+          GITEE_SSH_KEY: ${{ secrets.GITEE_SSH_KEY }}
+          GITEE_KNOWN_HOSTS: ${{ secrets.GITEE_KNOWN_HOSTS }}
+
+      - name: 测试 SSH 连接
+        run: ssh -T git@gitee.com || true
+
+      - name: 配置 remote 并强制同步到 Gitee master
+        run: |
+          git remote add gitee git@gitee.com:hdiw666/RemoteBy.git || \
+            git remote set-url gitee git@gitee.com:hdiw666/RemoteBy.git
+          git push --force gitee HEAD:refs/heads/master
+          echo "✅ 同步完成：GitHub main -> Gitee master"

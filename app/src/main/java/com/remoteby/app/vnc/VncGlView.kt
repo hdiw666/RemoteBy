@@ -1,0 +1,378 @@
+package com.remoteby.app.vnc
+
+import android.content.Context
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import android.util.AttributeSet
+import android.util.Log
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import com.gaurav.avnc.ui.vnc.gl.Frame
+import com.gaurav.avnc.ui.vnc.gl.Program
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.min
+
+/**
+ * VNC 输入模式：
+ * - MOUSE    : 虚拟鼠标（默认）。手指位置映射为远端绝对坐标，按下=左键拖动，长按=右键。
+ * - TOUCHPAD : 触摸板相对模式。手指滑动产生相对位移，不按键；轻点=左键，长按=右键。
+ * - CLICK    : 点击模式。轻触即移动指针到该点并单击左键，拖动只平移画面；长按=右键。
+ */
+enum class VncInputMode { MOUSE, TOUCHPAD, CLICK }
+
+/**
+ * 基于 OpenGL ES 的 VNC 画面视图：AVNC 的 libnative-vnc.so 直接把帧缓冲
+ * 上传为 GL 纹理（nativeUploadFrameTexture），本视图负责绘制该纹理并处理触摸。
+ *
+ * 关键：Renderer 每帧通过 [engineProvider] 动态获取当前 engine/client，
+ * 与 AVNC 原版 `viewModel.client` 的读取方式一致，避免异步连接时
+ * 一次性注入导致的空 client 黑屏。
+ */
+class VncGlView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : GLSurfaceView(context, attrs) {
+
+    private val renderer = VncRenderer()
+    private var pointerListener: ((x: Int, y: Int, mask: Int) -> Unit)? = null
+
+    /** 每帧动态获取 engine（连接是异步的，不能在构造时固定） */
+    private var engineProvider: () -> AvncVncEngine? = { null }
+
+    @Volatile private var frameW = 0
+    @Volatile private var frameH = 0
+    @Volatile private var userScale = 1f
+    @Volatile private var panX = 0f
+    @Volatile private var panY = 0f
+
+    // ===== 输入模式状态 =====
+    @Volatile private var inputMode = VncInputMode.MOUSE
+    private var lastTouchX = 0f
+    private var lastTouchY = 0f
+    private var downX = 0f
+    private var downY = 0f
+    private var downPointerX = 0
+    private var downPointerY = 0
+    private var hasMoved = false
+    private var longPressFired = false
+    private var touching = false
+
+    /** 虚拟指针位置：触摸板模式用累积位移维护；鼠标模式等于最后一次触摸的远端坐标 */
+    private var virtualX = 0
+    private var virtualY = 0
+    /** 触摸板相对位移的亚像素残差，避免小滑动被整数截断 */
+    private var accumX = 0f
+    private var accumY = 0f
+
+    private val scaleDetector = ScaleGestureDetector(context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                userScale = (userScale * detector.scaleFactor).coerceIn(0.5f, 8f)
+                return true
+            }
+        })
+
+    private val gestureDetector = GestureDetector(context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onLongPress(e: MotionEvent) {
+                longPressFired = true
+                val (x, y) = if (inputMode == VncInputMode.TOUCHPAD) virtualX to virtualY else map(e.x, e.y)
+                pointerListener?.invoke(x, y, 4) // 右键按下
+                pointerListener?.invoke(x, y, 0) // 右键释放
+            }
+        })
+
+    init {
+        setEGLContextClientVersion(2)
+        setRenderer(renderer)
+        // CONTINUOUSLY 保证首帧与持续更新都能绘制；native 侧已做帧率节流。
+        renderMode = RENDERMODE_CONTINUOUSLY
+        setOnTouchListener { _, event -> handleTouch(event); true }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // Compose 导航会反复 attach/detach，显式恢复渲染线程，避免返回页面后黑屏
+        try { onResume() } catch (_: Throwable) {}
+    }
+
+    override fun onDetachedFromWindow() {
+        try { onPause() } catch (_: Throwable) {}
+        super.onDetachedFromWindow()
+    }
+
+    fun setOnPointerListener(listener: (x: Int, y: Int, buttonMask: Int) -> Unit) {
+        pointerListener = listener
+    }
+
+    /** 注入 engine 提供者；Renderer 每帧调用，解决异步连接注入时机问题 */
+    fun setEngineProvider(provider: () -> AvncVncEngine?) {
+        engineProvider = provider
+    }
+
+    /** 兼容旧调用：固定注入一个 engine */
+    fun setEngine(engine: AvncVncEngine?) {
+        engineProvider = { engine }
+    }
+
+    fun setInputMode(mode: VncInputMode) {
+        if (mode != inputMode) {
+            // 离开触摸板模式时务必关闭“忽略服务端指针”，否则绝对模式光标会被冻结
+            if (inputMode == VncInputMode.TOUCHPAD) engineProvider()?.setIgnoreServerPointer(false)
+        }
+        inputMode = mode
+        accumX = 0f
+        accumY = 0f
+        if (frameW > 0 && frameH > 0) {
+            virtualX = frameW / 2
+            virtualY = frameH / 2
+        }
+    }
+
+    fun getInputMode(): VncInputMode = inputMode
+
+    fun notifyFrameUpdated() {
+        requestRender()
+    }
+
+    fun setFrameSize(w: Int, h: Int) {
+        frameW = w
+        frameH = h
+        virtualX = w / 2
+        virtualY = h / 2
+        renderer.updateSize(w, h)
+        userScale = 1f
+        panX = 0f
+        panY = 0f
+        requestRender()
+    }
+
+    private fun handleTouch(event: MotionEvent) {
+        scaleDetector.onTouchEvent(event)
+        gestureDetector.onTouchEvent(event)
+
+        val action = event.actionMasked
+        // 多指手势交给 scale/pan，不发送指针事件
+        if (event.pointerCount > 1) {
+            if (scaleDetector.isInProgress) return
+            if (action == MotionEvent.ACTION_MOVE) {
+                panX += event.x - lastTouchX
+                panY += event.y - lastTouchY
+            }
+            lastTouchX = event.x
+            lastTouchY = event.y
+            return
+        }
+
+        when (action) {
+            MotionEvent.ACTION_DOWN -> {
+                touching = true
+                hasMoved = false
+                longPressFired = false
+                lastTouchX = event.x
+                lastTouchY = event.y
+                downX = event.x
+                downY = event.y
+                val (rx, ry) = map(event.x, event.y)
+                downPointerX = rx
+                downPointerY = ry
+
+                when (inputMode) {
+                    VncInputMode.MOUSE -> {
+                        virtualX = rx; virtualY = ry
+                        // 立即按下左键，实现“点哪按哪”
+                        pointerListener?.invoke(rx, ry, 1)
+                    }
+                    VncInputMode.TOUCHPAD -> {
+                        // 相对模式：从 native 当前指针位置起步，而非手指落点
+                        val eng = engineProvider()
+                        if (eng != null) {
+                            val (px, py) = eng.getPointerPosition()
+                            if (px > 0 && py > 0) { virtualX = px; virtualY = py }
+                            eng.setIgnoreServerPointer(true)
+                        }
+                    }
+                    VncInputMode.CLICK -> { /* 按下先不发送，等待判定点击/拖动 */ }
+                }
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - lastTouchX
+                val dy = event.y - lastTouchY
+                if (kotlin.math.abs(event.x - downX) > 8 || kotlin.math.abs(event.y - downY) > 8) {
+                    hasMoved = true
+                }
+                when (inputMode) {
+                    VncInputMode.MOUSE -> {
+                        val (rx, ry) = map(event.x, event.y)
+                        virtualX = rx; virtualY = ry
+                        pointerListener?.invoke(rx, ry, 1) // 按住左键拖动
+                    }
+                    VncInputMode.TOUCHPAD -> {
+                        // 相对位移：按显示缩放折算为远端像素，先更新本地光标渲染再发事件。
+                        // 用累计浮点残差，避免小位移被 toInt() 截断导致“没反应”。
+                        val scale = currentScale()
+                        if (scale > 0f) {
+                            accumX += dx / scale
+                            accumY += dy / scale
+                            val stepX = accumX.toInt()
+                            val stepY = accumY.toInt()
+                            if (stepX != 0 || stepY != 0) {
+                                accumX -= stepX
+                                accumY -= stepY
+                                virtualX = (virtualX + stepX).coerceIn(0, (frameW - 1).coerceAtLeast(0))
+                                virtualY = (virtualY + stepY).coerceIn(0, (frameH - 1).coerceAtLeast(0))
+                                engineProvider()?.movePointer(virtualX, virtualY)
+                                // 让画面跟随指针居中（相对模式手感）
+                                centerOnPointer(virtualX, virtualY)
+                            }
+                        }
+                    }
+                    VncInputMode.CLICK -> {
+                        // 拖动只平移画面，不发送鼠标事件
+                        panX += dx
+                        panY += dy
+                    }
+                }
+                lastTouchX = event.x
+                lastTouchY = event.y
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!touching) return
+                touching = false
+                when (inputMode) {
+                    VncInputMode.MOUSE -> {
+                        val (rx, ry) = map(event.x, event.y)
+                        pointerListener?.invoke(rx, ry, 0) // 释放左键
+                    }
+                    VncInputMode.TOUCHPAD -> {
+                        if (!hasMoved && !longPressFired) {
+                            pointerListener?.invoke(virtualX, virtualY, 1)
+                            pointerListener?.invoke(virtualX, virtualY, 0)
+                        }
+                        engineProvider()?.setIgnoreServerPointer(false)
+                    }
+                    VncInputMode.CLICK -> {
+                        if (!hasMoved && !longPressFired) {
+                            pointerListener?.invoke(downPointerX, downPointerY, 1)
+                            pointerListener?.invoke(downPointerX, downPointerY, 0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun currentScale(): Float {
+        if (frameW == 0 || frameH == 0 || width == 0 || height == 0) return 1f
+        return min(width.toFloat() / frameW, height.toFloat() / frameH) * userScale
+    }
+
+    /** 相对模式：把虚拟指针保持大致居中，手指不动也能继续滑动（对齐 AVNC 手感） */
+    private fun centerOnPointer(px: Int, py: Int) {
+        val s = currentScale()
+        if (s <= 0f) return
+        val screenX = px * s
+        val screenY = py * s
+        val offXBase = (width - frameW * s) / 2f
+        val offYBase = (height - frameH * s) / 2f
+        panX = width / 2f - offXBase - screenX
+        panY = height / 2f - offYBase - screenY
+    }
+
+    /** 把屏幕坐标映射到远端帧缓冲坐标 */
+    private fun map(screenX: Float, screenY: Float): Pair<Int, Int> {
+        if (frameW == 0 || frameH == 0 || width == 0 || height == 0) return 0 to 0
+        val total = currentScale()
+        val offX = (width - frameW * total) / 2f + panX
+        val offY = (height - frameH * total) / 2f + panY
+        val x = ((screenX - offX) / total).toInt().coerceIn(0, frameW - 1)
+        val y = ((screenY - offY) / total).toInt().coerceIn(0, frameH - 1)
+        return x to y
+    }
+
+    private inner class VncRenderer : Renderer {
+        private val projection = FloatArray(16)
+        private lateinit var program: Program
+        private lateinit var frame: Frame
+        @Volatile private var fbW = 0f
+        @Volatile private var fbH = 0f
+        private var loggedOnce = false
+
+        fun updateSize(w: Int, h: Int) {
+            fbW = w.toFloat()
+            fbH = h.toFloat()
+        }
+
+        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            program = Program()
+            frame = Frame()
+        }
+
+        override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+            GLES20.glViewport(0, 0, width, height)
+        }
+
+        override fun onDrawFrame(gl: GL10?) {
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+
+            // 每帧动态获取 engine/client（对齐 AVNC 原版读取方式）
+            val engine = engineProvider()
+            val client = engine?.client
+            val viewW = width.toFloat()
+            val viewH = height.toFloat()
+
+            // 诊断日志：仅在首帧打印一次，便于定位黑屏原因
+            // 尺寸兜底：优先 setFrameSize 传入的，其次 engine 里 native 回调记录的帧缓冲尺寸。
+            // 双保险，避免 LaunchedEffect 时序导致尺寸始终为 0 而黑屏。
+            var drawW = fbW
+            var drawH = fbH
+            if (drawW <= 0f || drawH <= 0f) {
+                if (engine != null && engine.frameWidth > 0 && engine.frameHeight > 0) {
+                    drawW = engine.frameWidth.toFloat()
+                    drawH = engine.frameHeight.toFloat()
+                }
+            }
+
+            if (!loggedOnce) {
+                Log.d(TAG, "onDrawFrame: engine=${engine != null}, client=${client != null}, " +
+                        "connected=${client?.connected}, fb=${drawW}x${drawH}, view=${viewW}x${viewH}")
+                loggedOnce = true
+            }
+
+            if (client == null) return
+            if (!client.connected) return
+            if (drawW <= 0f || drawH <= 0f) return
+            if (viewW <= 0f || viewH <= 0f) return
+
+            val fit = min(viewW / drawW, viewH / drawH)
+            val s = fit * userScale
+            val offX = (viewW - drawW * s) / 2f + panX
+            val offY = (viewH - drawH * s) / 2f + panY
+
+            // 正交投影：GL 的 Y 轴向上，帧坐标 Y 向下，翻转 Y（与原版一致）
+            Matrix.setIdentityM(projection, 0)
+            Matrix.orthoM(projection, 0, 0f, viewW, -viewH, 0f, -1f, 1f)
+            Matrix.translateM(projection, 0, offX, -offY, 0f)
+            Matrix.scaleM(projection, 0, s, -s, 1f)
+
+            program.useProgram()
+            program.setUniforms(projection)
+
+            frame.updateFbSize(drawW, drawH)
+            frame.bind(program)
+            client.uploadFrameTexture()
+            frame.draw()
+            program.validate()
+        }
+    }
+
+    companion object {
+        private const val TAG = "VncGlView"
+    }
+}

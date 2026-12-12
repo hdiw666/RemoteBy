@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VNC / SSH 常部署在内网自签环境，允许明文流量以便直连 IP -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -1,0 +1,86 @@
+package com.remoteby.app.ui.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.remoteby.app.data.ConnectionRepository
+import com.remoteby.app.ui.screens.HomeScreen
+import com.remoteby.app.ui.screens.RdpRoute
+import com.remoteby.app.ui.screens.SettingsScreen
+import com.remoteby.app.ui.screens.SshRoute
+import com.remoteby.app.ui.screens.VncRoute
+
+object Routes {
+    const val HOME = "home"
+    const val SETTINGS = "settings"
+    const val VNC = "vnc/{id}"
+    const val SSH = "ssh/{id}"
+    const val RDP = "rdp/{id}"
+
+    fun vnc(id: String) = "vnc/$id"
+    fun ssh(id: String) = "ssh/$id"
+    fun rdp(id: String) = "rdp/$id"
+}
+
+@Composable
+fun AppNavHost(repository: ConnectionRepository) {
+    val navController = rememberNavController()
+
+    NavHost(navController = navController, startDestination = Routes.HOME) {
+        composable(Routes.HOME) {
+            HomeScreen(
+                repository = repository,
+                onOpenVnc = { id -> navController.navigate(Routes.vnc(id)) },
+                onOpenSsh = { id -> navController.navigate(Routes.ssh(id)) },
+                onOpenRdp = { id -> navController.navigate(Routes.rdp(id)) },
+                onSettings = { navController.navigate(Routes.SETTINGS) }
+            )
+        }
+
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                repository = repository,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Routes.VNC,
+            arguments = listOf(navArgument("id") { type = NavType.StringType })
+        ) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            VncRoute(
+                repository = repository,
+                profileId = id,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Routes.SSH,
+            arguments = listOf(navArgument("id") { type = NavType.StringType })
+        ) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            SshRoute(
+                repository = repository,
+                profileId = id,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Routes.RDP,
+            arguments = listOf(navArgument("id") { type = NavType.StringType })
+        ) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            RdpRoute(
+                repository = repository,
+                profileId = id,
+                onBack = { navController.popBackStack() }
+            )
+        }
+    }
+}

@@ -1,0 +1,279 @@
+package com.remoteby.app.ssh
+
+import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.remoteby.app.data.ConnectionProfile
+import com.remoteby.app.data.TunnelConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.InputStream
+import java.io.OutputStream
+
+class SshViewModel : ViewModel() {
+
+    companion object {
+        const val TERM_COLS = 64
+        const val TERM_ROWS = 32
+    }
+
+    private val emulator = TerminalEmulator(TERM_COLS, TERM_ROWS)
+    /** 终端缓冲区被主线程(connect)与 shell 读取线程共同访问，需加锁保护 */
+    private val emulatorLock = Any()
+    private var manager: SshManager? = null
+    private var sftp: SftpManager? = null
+
+    private val _state = MutableStateFlow(SshState.IDLE)
+    val state: StateFlow<SshState> = _state.asStateFlow()
+
+    private val _message = MutableStateFlow("")
+    val message: StateFlow<String> = _message.asStateFlow()
+
+    private val _lines = MutableStateFlow<List<AnnotatedString>>(emptyList())
+    val lines: StateFlow<List<AnnotatedString>> = _lines.asStateFlow()
+
+    private val _sftpEntries = MutableStateFlow<List<SftpEntry>>(emptyList())
+    val sftpEntries: StateFlow<List<SftpEntry>> = _sftpEntries.asStateFlow()
+
+    private val _currentPath = MutableStateFlow("~")
+    val currentPath: StateFlow<String> = _currentPath.asStateFlow()
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _tunnels = MutableStateFlow<List<SshTunnelManager.TunnelStatus>>(emptyList())
+    val tunnels: StateFlow<List<SshTunnelManager.TunnelStatus>> = _tunnels.asStateFlow()
+
+    /** 隧道配置变更后的持久化回调（由界面层注入，保存到 ConnectionProfile） */
+    var onTunnelsChanged: ((List<TunnelConfig>) -> Unit)? = null
+    private var tunnelConfigs: List<TunnelConfig> = emptyList()
+
+    /** 在锁内写入终端缓冲区并发布快照，避免两条线程同时 feed 造成状态错乱。 */
+    private fun feedAndPublish(bytes: ByteArray) {
+        synchronized(emulatorLock) {
+            emulator.feed(bytes)
+            _lines.value = emulator.getLines()
+        }
+    }
+
+    fun connect(profile: ConnectionProfile) {
+        disconnect()
+        synchronized(emulatorLock) { emulator.clear() }
+        feedAndPublish("Connecting to ${profile.username}@${profile.host}:${profile.port} ...\r\n".toByteArray(Charsets.UTF_8))
+
+        tunnelConfigs = profile.tunnels
+        val m = SshManager(profile)
+        manager = m
+        viewModelScope.launch { m.state.collect { _state.value = it } }
+        viewModelScope.launch { m.message.collect { _message.value = it } }
+
+        m.onConnected = { _ ->
+            // 连接建立后应用隧道配置（当前已在 IO 线程）
+            val tm = m.tunnelManager
+            if (tm != null) {
+                tm.apply(tunnelConfigs)
+                _tunnels.value = tm.tunnels.value
+                viewModelScope.launch { tm.tunnels.collect { _tunnels.value = it } }
+            }
+        }
+
+        m.onShellData = { bytes -> feedAndPublish(bytes) }
+        // 关键修复：JSch 的 connect() 是阻塞网络 I/O，必须放在 IO 线程，
+        // 否则运行在 Dispatchers.Main 会抛 NetworkOnMainThreadException 导致连接失败。
+        viewModelScope.launch(Dispatchers.IO) {
+            m.connect(TERM_COLS, TERM_ROWS)
+        }
+    }
+
+    // Termux 风格粘滞修饰键：点击后置位，配合下一次手机键盘输入生效
+    private var _ctrlActive = MutableStateFlow(false)
+    val ctrlActive: StateFlow<Boolean> = _ctrlActive.asStateFlow()
+    private var _altActive = MutableStateFlow(false)
+    val altActive: StateFlow<Boolean> = _altActive.asStateFlow()
+
+    fun toggleCtrl() {
+        _altActive.value = false
+        _ctrlActive.value = !_ctrlActive.value
+    }
+
+    fun toggleAlt() {
+        _ctrlActive.value = false
+        _altActive.value = !_altActive.value
+    }
+
+    /** 手机软键盘输入：若粘滞修饰键激活，把字符转成对应的控制序列后自动复位。 */
+    fun inputWithModifiers(text: String): String {
+        if (text.isEmpty()) return text
+        val ch = text.last()
+        val result = when {
+            _ctrlActive.value -> {
+                // Ctrl+字母 -> 控制字符；Ctrl+[ -> Esc 等
+                when {
+                    ch in 'a'..'z' -> (ch.code - 'a'.code + 1).toChar().toString()
+                    ch in 'A'..'Z' -> (ch.code - 'A'.code + 1).toChar().toString()
+                    ch == '[' -> "\u001b"
+                    else -> text
+                }
+            }
+            _altActive.value -> "\u001b$ch" // Alt 前缀 ESC
+            else -> text
+        }
+        if (_ctrlActive.value || _altActive.value) clearModifiers()
+        return result
+    }
+
+    fun clearModifiers() {
+        _ctrlActive.value = false
+        _altActive.value = false
+    }
+
+    fun sendCommand(command: String) {
+        if (command.isEmpty()) return
+        manager?.sendInput(command + "\r")
+    }
+
+    /** 虚拟键盘逐字符直发（不加回车），用于“输入即发送” */
+    fun sendText(text: String) {
+        if (text.isEmpty()) return
+        manager?.sendInput(text)
+    }
+
+    fun sendKey(sequence: String) {
+        manager?.sendInput(sequence)
+        if (_ctrlActive.value || _altActive.value) clearModifiers()
+    }
+
+    fun refreshSftp(path: String = _currentPath.value) {
+        val session = manager?.getSession()
+        if (session == null) {
+            _error.value = "请先建立 SSH 连接"
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            _error.value = null
+            try {
+                val mgr = sftp ?: SftpManager(session).also { it.connect(); sftp = it }
+                val entries = mgr.list(path)
+                _sftpEntries.value = entries
+                _currentPath.value = path
+            } catch (e: Exception) {
+                _error.value = "读取目录失败: ${e.message}"
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    // ============ SSH 隧道 ============
+
+    /** 新增一条隧道并持久化 */
+    fun addTunnel(config: TunnelConfig) {
+        tunnelConfigs = tunnelConfigs.filterNot { it.id == config.id } + config
+        onTunnelsChanged?.invoke(tunnelConfigs)
+        viewModelScope.launch(Dispatchers.IO) {
+            val status = manager?.tunnelManager?.add(config)
+            if (status != null) _tunnels.value = manager?.tunnelManager?.tunnels?.value ?: emptyList()
+        }
+    }
+
+    /** 删除一条隧道并持久化 */
+    fun removeTunnel(id: String) {
+        tunnelConfigs = tunnelConfigs.filterNot { it.id == id }
+        onTunnelsChanged?.invoke(tunnelConfigs)
+        manager?.tunnelManager?.remove(id)
+        _tunnels.value = manager?.tunnelManager?.tunnels?.value ?: emptyList()
+    }
+
+    /** 启用/停用一条隧道并持久化 */
+    fun setTunnelEnabled(id: String, enabled: Boolean) {
+        tunnelConfigs = tunnelConfigs.map { if (it.id == id) it.copy(enabled = enabled) else it }
+        onTunnelsChanged?.invoke(tunnelConfigs)
+        viewModelScope.launch(Dispatchers.IO) {
+            manager?.tunnelManager?.setEnabled(id, enabled)
+            _tunnels.value = manager?.tunnelManager?.tunnels?.value ?: emptyList()
+        }
+    }
+
+    fun navigateUp() {
+        val path = _currentPath.value
+        if (path == "/" || path == "~") return
+        val parent = path.substringBeforeLast('/').ifEmpty { "/" }
+        refreshSftp(parent)
+    }
+
+    fun download(entry: SftpEntry, target: OutputStream) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            try {
+                sftp?.download(entry.path, target)
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { _error.value = "下载失败: ${e.message}" }
+            } finally {
+                try { target.close() } catch (_: Exception) {}
+                _busy.value = false
+            }
+        }
+    }
+
+    fun upload(source: InputStream, remoteName: String) {
+        val base = _currentPath.value
+        val remote = if (base.endsWith("/")) base + remoteName else "$base/$remoteName"
+        viewModelScope.launch(Dispatchers.IO) {
+            _busy.value = true
+            try {
+                sftp?.upload(source, remote)
+                refreshSftp(base)
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { _error.value = "上传失败: ${e.message}" }
+            } finally {
+                try { source.close() } catch (_: Exception) {}
+                _busy.value = false
+            }
+        }
+    }
+
+    fun delete(entry: SftpEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                sftp?.delete(entry.path, entry.isDirectory)
+                refreshSftp(_currentPath.value)
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { _error.value = "删除失败: ${e.message}" }
+            }
+        }
+    }
+
+    fun mkdir(name: String) {
+        val base = _currentPath.value
+        val path = if (base.endsWith("/")) base + name else "$base/$name"
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                sftp?.mkdir(path)
+                refreshSftp(base)
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { _error.value = "创建目录失败: ${e.message}" }
+            }
+        }
+    }
+
+    fun disconnect() {
+        sftp?.disconnect()
+        sftp = null
+        manager?.disconnect()
+        manager = null
+        _sftpEntries.value = emptyList()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        disconnect()
+    }
+}

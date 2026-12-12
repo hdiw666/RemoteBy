@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RemoteBy · Material Design 3 界面预览</title>
+<style>
+  :root {
+    --primary: #6750A4;
+    --on-primary: #FFFFFF;
+    --primary-container: #EADDFF;
+    --on-primary-container: #21005D;
+    --secondary: #625B71;
+    --secondary-container: #E8DEF8;
+    --surface: #FDF7FF;
+    --surface-dim: #DED8E1;
+    --surface-container-low: #F7F2FA;
+    --surface-container: #F3EDF7;
+    --surface-container-high: #ECE6F0;
+    --on-surface: #1D1B20;
+    --on-surface-variant: #49454F;
+    --outline: #79747E;
+    --outline-variant: #CAC4D0;
+    --error: #B3261E;
+    --vnc: #00639B;
+    --ssh: #006A6A;
+    --white: #FFFFFF;
+    --black: #000000;
+    --radius-lg: 28px;
+    --radius-md: 16px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: "Roboto", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: linear-gradient(135deg, #E8DEF8 0%, #F3EDF7 45%, #FFD8E4 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 20px;
+    color: var(--on-surface);
+  }
+
+  .showcase {
+    display: flex;
+    gap: 56px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 1100px;
+  }
+
+  .intro { max-width: 380px; }
+  .intro h1 {
+    font-size: 44px;
+    line-height: 1.1;
+    font-weight: 700;
+    color: var(--primary);
+    letter-spacing: -1px;
+    margin-bottom: 12px;
+  }
+  .intro .sub { font-size: 17px; color: var(--on-surface-variant); line-height: 1.6; margin-bottom: 24px; }
+  .badge-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+  .badge {
+    background: var(--white);
+    color: var(--primary);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(103,80,164,.12);
+  }
+  .feature-list { list-style: none; }
+  .feature-list li {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 10px 0; font-size: 15px; color: var(--on-surface);
+    border-bottom: 1px solid rgba(121,116,126,.18);
+  }
+  .feature-list li span.dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--primary);
+    margin-top: 8px; flex: none;
+  }
+  .hint { margin-top: 20px; font-size: 13px; color: var(--outline); line-height: 1.6; }
+
+  /* ---------- 手机外壳 ---------- */
+  .phone {
+    width: 392px;
+    height: 820px;
+    background: #1B1B1F;
+    border-radius: 52px;
+    padding: 11px;
+    box-shadow: 0 30px 70px rgba(29,27,32,.35), 0 8px 20px rgba(29,27,32,.2);
+    flex: none;
+  }
+  .screen {
+    width: 100%; height: 100%;
+    background: var(--surface);
+    border-radius: 42px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .statusbar {
+    height: 34px; flex: none;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; font-size: 12px; font-weight: 600;
+    color: var(--on-surface); background: var(--surface);
+  }
+  .statusbar .icons { display: flex; gap: 6px; align-items: center; }
+  .battery { width: 18px; height: 9px; border: 1.5px solid currentColor; border-radius: 2px; position: relative; }
+  .battery::after { content:""; position:absolute; left:1.5px; top:1.5px; bottom:1.5px; width:70%; background: currentColor; border-radius:1px; }
+
+  .topbar {
+    min-height: 64px; flex: none;
+    display: flex; align-items: center; gap: 4px;
+    padding: 0 12px 0 16px;
+    background: var(--surface);
+  }
+  .topbar h2 { font-size: 21px; font-weight: 600; flex: 1; }
+  .topbar .subtitle { font-size: 11px; color: var(--outline); font-weight: 400; }
+  .icon-btn {
+    width: 42px; height: 42px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--on-surface-variant); cursor: pointer; border: none; background: transparent;
+    transition: background .15s;
+  }
+  .icon-btn:hover { background: var(--surface-container-high); }
+  .icon-btn svg { width: 22px; height: 22px; }
+
+  .content { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; }
+  .content::-webkit-scrollbar { width: 0; }
+
+  .bottomnav {
+    height: 80px; flex: none;
+    display: flex; align-items: stretch; justify-content: space-around;
+    background: var(--surface-container);
+    border-top: 1px solid var(--outline-variant);
+    padding-bottom: 8px;
+  }
+  .navitem {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; color: var(--on-surface-variant); cursor: pointer; font-size: 12px;
+    position: relative; transition: color .15s;
+  }
+  .navitem svg { width: 24px; height: 24px; }
+  .navitem.active { color: var(--primary); }
+  .navitem.active .pill {
+    position: absolute; top: 6px; width: 56px; height: 32px;
+    background: var(--secondary-container); border-radius: 999px; z-index: 0;
+  }
+  .navitem > * { position: relative; z-index: 1; }
+
+  /* ---------- 首页 ---------- */
+  .section-title {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--primary); font-size: 14px; font-weight: 600;
+    padding: 16px 20px 6px;
+  }
+  .section-title svg { width: 20px; height: 20px; }
+  .conn-card {
+    margin: 4px 16px 10px; background: var(--surface-container-low);
+    border-radius: var(--radius-md); padding: 14px 12px;
+    display: flex; align-items: center; gap: 14px;
+    cursor: pointer; transition: transform .12s, box-shadow .12s;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06);
+  }
+  .conn-card:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(103,80,164,.14); }
+  .conn-icon {
+    width: 44px; height: 44px; border-radius: 14px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .conn-icon.vnc { background: #D8ECFF; color: var(--vnc); }
+  .navitem.active .nav-indicator { color: var(--primary); }
+  .conn-icon.ssh { background: #D6F2F2; color: var(--ssh); }
+  .conn-icon svg { width: 24px; height: 24px; }
+  .conn-info { flex: 1; min-width: 0; }
+  .conn-name { font-size: 15px; font-weight: 600; }
+  .host { font-size: 12.5px; color: var(--outline); margin-top: 2px; }
+  .card-actions { display: flex; gap: 0; color: var(--outline); }
+  .card-actions .icon-btn { width: 34px; height: 34px; }
+  .card-actions .icon-btn svg { width: 18px; height: 18px; }
+  .empty { text-align: center; color: var(--outline); font-size: 13px; padding: 20px; }
+  .fab {
+    position: absolute; right: 18px; bottom: 18px;
+    background: var(--primary-container); color: var(--on-primary-container);
+    border: none; border-radius: 18px; height: 56px; padding: 0 20px;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 4px 12px rgba(103,80,164,.3);
+  }
+  .fab svg { width: 20px; height: 20px; }
+
+  .section-title {
+    font-size: 12px; font-weight: 700; color: var(--primary);
+    letter-spacing: .5px; padding: 16px 20px 6px; text-transform: uppercase;
+  }
+
+  /* VNC */
+  .vnc-stage {
+    width: 100%; height: 100%; background: #0B0B0F;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+  }
+  .fake-desktop {
+    width: 88%; height: 78%;
+    background: linear-gradient(160deg,#2b3a67 0%,#1d2a4d 100%);
+    border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,.5);
+    border: 5px solid #2a2a30; overflow: hidden; position: relative;
+    transform: perspective(900px) rotateX(2deg);
+  }
+  .desktop-topbar { height: 20px; background: #202124; display:flex; align-items:center; padding:0 10px; gap:6px; }
+  .dot { width:7px; height:7px; border-radius:50%; }
+  .dot.r{background:#ff5f56}.dot.y{background:#ffbd2e}.dot.g{background:#27c93f}
+  .desktop-body { padding: 18px; color: #e8eaed; }
+  .win {
+    background: #303134; border-radius: 8px; padding: 14px; width: 76%;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4); margin-bottom: 12px;
+  }
+  .win .bar { height: 8px; background:#5f6368; border-radius:4px; width:60%; margin-bottom:10px; }
+  .win .bar.s { width:40%; }
+  .win .bar.x { width:80%; }
+  .term-line { font-family: monospace; font-size: 11px; color:#81c995; margin-top:6px; }
+  .term-line .p { color:#8ab4f8; }
+  .cursor-blink { display:inline-block; width:6px; height:12px; background:#e8eaed; vertical-align:middle; animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity:0; } }
+  .vnc-status {
+    position:absolute; top:12px; left:50%; transform:translateX(-50%);
+    background: rgba(103,80,164,.9); color:#fff; padding:6px 14px; border-radius:999px;
+    font-size:11px; display:flex; align-items:center; gap:6px;
+  }
+  .vnc-status .led { width:7px;height:7px;border-radius:50%;background:#81c995; }
+  .keytabs { display:flex; gap:6px; padding:8px; overflow-x:auto; background:var(--surface-container); border-top:1px solid var(--outline-variant); }
+  .keytabs::-webkit-scrollbar{display:none}
+  .key {
+    flex:none; min-width:44px; height:38px; border-radius:10px; background:var(--white);
+    box-shadow:0 1px 3px rgba(0,0,0,.12); font-size:12px; font-weight:600;
+    display:flex; align-items:center; justify-content:center; color:var(--on-surface);
+  }
+  .key.primary { background:var(--primary-container); color:var(--on-primary-container); }
+  .inputbar { display:flex; gap:8px; padding:8px 10px 12px; align-items:center; background:var(--surface-container); }
+  .inputbar .field { flex:1; height:44px; border:1px solid var(--outline); border-radius:12px; padding:0 14px; font-size:13px; display:flex; align-items:center; color:var(--outline); }
+  .sendbtn { background:var(--primary); color:var(--on-primary); border:none; border-radius:20px; padding:0 20px; height:44px; font-size:13px; font-weight:600; cursor:pointer; }
+
+  /* 首页卡片 */
+  .section-label { font-size:12px; font-weight:700; color:var(--primary); padding:16px 20px 6px; letter-spacing:.5px; text-transform:uppercase; }
+  .conn-card {
+    margin: 6px 16px; background:var(--surface-container-low); border-radius:var(--radius-md);
+    display:flex; align-items:center; padding:14px; gap:14px; cursor:pointer;
+    box-shadow:0 1px 2px rgba(0,0,0,.06); transition: transform .12s, box-shadow .12s;
+  }
+  .conn-card:hover { transform:translateY(-2px); box-shadow:0 6px 16px rgba(103,80,164,.18); }
+  .conn-icon { width:42px;height:42px;border-radius:12px; display:flex;align-items:center;justify-content:center; flex:none; }
+  .conn-icon svg{width:22px;height:22px;}
+  .conn-icon.vnc{background:#E3F2FD;color:var(--vnc);} .conn-icon.ssh{background:#E0F2F1;color:var(--ssh);}
+  .conn-info{flex:1;min-width:0;} .conn-info .name{font-size:15px;font-weight:600;}
+  .conn-info .addr{font-size:12px;color:var(--on-surface-variant);margin-top:2px;}
+  .conn-actions{display:flex;gap:2px;color:var(--outline);}
+  .conn-actions .icon-btn{width:34px;height:34px;} .conn-actions svg{width:18px;height:18px;}
+  .empty { padding:14px 20px; font-size:13px; color:var(--outline); }
+  .fab {
+    position:absolute; right:18px; bottom:22px; height:52px; border-radius:16px;
+    background:var(--primary-container); color:var(--on-primary-container);
+    display:flex;align-items:center;gap:8px;padding:0 20px 0 16px;
+    font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(103,80,164,.3);
+    z-index:5;
+  }
+  .fab svg{width:20px;height:20px;}
+
+  /* 标签栏 */
+  .tabs { display:flex; background:var(--surface); border-bottom:1px solid var(--outline-variant); }
+  .tab { flex:1; text-align:center; padding:14px 0; font-size:14px; font-weight:600; color:var(--on-surface-variant); position:relative; cursor:pointer; }
+  .tab.active{color:var(--primary);}
+  .tab.active::after{content:"";position:absolute;bottom:0;left:24%;right:24%;height:3px;background:var(--primary);border-radius:3px 3px 0 0;}
+
+  /* 终端 */
+  .terminal-screen{background:#121212;color:#E6E6E6;font-family:monospace;font-size:11px;line-height:1.5;padding:12px;height:100%;overflow:hidden;}
+  .term-green{color:#81C995}.term-blue{color:#8AB4F8}.term-yellow{color:#FDD663}.term-gray{color:#9AA0A6}
+  .terminal-wrap{display:flex;flex-direction:column;height:100%;}
+  .terminal-wrap .terminal-screen{flex:1;}
+  .term-shortcuts{display:flex;gap:6px;padding:6px 10px;background:var(--surface-container);}
+  .chip{padding:7px 12px;border-radius:16px;background:var(--white);font-size:11px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.1);white-space:nowrap;}
+
+  /* SFTP */
+  .pathbar{display:flex;align-items:center;gap:4px;padding:6px 8px;background:var(--surface-container-low);}
+  .pathbar .p{flex:1;font-size:13px;font-family:monospace;color:var(--on-surface-variant);padding-left:6px;}
+  .file-row{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--surface-container);}
+  .file-row .f-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--secondary-container);color:var(--primary);}
+  .file-row .f-icon svg{width:20px;height:20px;}
+  .file-row .f-info{flex:1;} .file-row .f-info .n{font-size:14px;font-weight:500;}
+  .file-row .f-info .m{font-size:11px;color:var(--outline);margin-top:2px;}
+  .file-row .icon-btn{width:32px;height:32px;} .file-row svg{width:18px;height:18px;}
+
+  /* 设置 */
+  .setting-group-title{font-size:12px;font-weight:700;color:var(--primary);padding:18px 20px 6px;text-transform:uppercase;letter-spacing:.5px;}
+  .setting-row{display:flex;align-items:center;gap:14px;padding:14px 20px;cursor:pointer;}
+  .setting-row .s-ic{color:var(--primary);} .setting-row .s-ic svg{width:22px;height:22px;}
+  .setting-row .s-txt{flex:1;} .setting-row .s-txt .t{font-size:15px;font-weight:500;}
+  .setting-row .s-txt .s{font-size:12px;color:var(--on-surface-variant);margin-top:2px;}
+  .switch{width:46px;height:28px;border-radius:14px;background:var(--outline-variant);position:relative;transition:background .2s;flex:none;}
+  .switch.on{background:var(--primary);}
+  .switch::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:4px;left:4px;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.3);}
+  .switch.on::after{left:22px;}
+  .about-card{margin:10px 16px;background:var(--primary-container);border-radius:var(--radius-md);padding:18px;color:var(--on-primary-container);}
+  .about-card .t{font-size:16px;font-weight:700;} .about-card .s{font-size:12px;margin-top:6px;line-height:1.6;opacity:.85;}
+</style>
+</head>
+<body>
+<div class="showcase">
+  <div class="intro">
+    <h1>RemoteBy</h1>
+    <div class="sub">手机端 VNC 接收 + SSH 终端 / SFTP 工具。<br>采用 Google Material Design 3 设计语言，深色浅色自适应，动态取色。</div>
+    <div class="badge-row">
+      <span class="badge">Material Design 3</span>
+      <span class="badge">Jetpack Compose</span>
+      <span class="badge">Kotlin</span>
+      <span class="badge">RFB 协议</span>
+      <span class="badge">JSch</span>
+    </div>
+    <ul class="feature-list">
+      <li><span class="dot"></span><div><b>远程桌面</b> — 内置 RFB 协议栈，支持 VNC Auth、Raw/CopyRect/Hextile 解码，触摸映射鼠标与虚拟键盘</div></li>
+      <li><span class="dot"></span><div><b>SSH 终端</b> — 交互式 Shell，解析 ANSI 颜色与 256 色，支持快捷键</div></li>
+      <li><span class="dot"></span><div><b>SFTP 文件管理</b> — 浏览、上传、下载、新建与删除远端文件</div></li>
+      <li><span class="dot"></span><div><b>MD3 组件</b> — TopAppBar、NavigationBar、FAB、Dialog、Switch、Tab 统一视觉</div></li>
+    </ul>
+    <div class="hint">↑ 点击手机内的底部导航与连接卡片，可切换预览不同界面。</div>
+  </div>
+
+  <div class="phone">
+    <div class="screen">
+      <div class="statusbar">
+        <span>14:41</span>
+        <span style="font-size:11px">RemoteBy</span>
+        <span class="icons">▮▮▮ <span class="battery"></span></span>
+      </div>
+      <div class="topbar" id="topbar"></div>
+      <div class="content" id="content"></div>
+      <div class="bottomnav" id="bottomnav"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const P = {
+  link:'<path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>',
+  settings:'<path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94L14.4 2.81c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41L9.25 5.35C8.66 5.59 8.12 5.92 7.63 6.29L5.24 5.33c-.22-.08-.47 0-.59.22L2.73 8.87c-.11.2-.06.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .43-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.49-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>',
+  terminal:'<path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zM6 10l3 3-3 3-1.4-1.4L6.2 13 4.6 11.4 6 10zm6 4h6v2h-6v-2z"/>',
+  folder:'<path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>',
+  computer:'<path d="M20 3H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h6v2H7v2h10v-2h-3v-2h6c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H4V5h16v11z"/>',
+  add:'<path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>',
+  back:'<path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>',
+  edit:'<path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>',
+  delete:'<path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>',
+  download:'<path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>',
+  upload:'<path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2v2h14v-2H5z"/>',
+  refresh:'<path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>',
+  up:'<path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/>',
+  newfolder:'<path d="M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm0 12H4V8h16v10z"/>',
+  file:'<path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z"/>',
+  palette:'<path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zM6.5 12C5.67 12 5 11.33 5 10.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>',
+  dark:'<path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>',
+  info:'<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>',
+  power:'<path d="M16.01 7L16 3h-2v4h-4V3H8v4h-.01C7 6.99 6 7.99 6 8.99v5.49L9.5 18v3h5v-3l3.5-3.51V8c0-1.2-1-2.2-2-2z"/>',
+  chevron:'<path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/>'
+};
+function ic(name){return '<svg viewBox="0 0 24 24" fill="currentColor">'+P[name]+'</svg>';}
+
+const topbar=document.getElementById('topbar');
+const content=document.getElementById('content');
+const bottomnav=document.getElementById('bottomnav');
+let page='home', sshTab='terminal', dynamicOn=true;
+
+function navItem(id,icon,label,selected){
+  return '<div class="navitem" onclick="go(\''+id+'\')" style="'+(selected?'color:var(--primary)':'')+'">'+
+    '<span class="icon-btn" style="pointer-events:none">'+ic(icon)+'</span>'+
+    '<span style="font-size:11px;font-weight:'+(selected?'700':'500')+'">'+label+'</span></div>';
+}
+function renderNav(){
+  bottomnav.innerHTML =
+    navItem('home','link','连接',page==='home')+
+    navItem('terminal','terminal','终端',page==='terminal')+
+    navItem('files','folder','文件',page==='files')+
+    navItem('settings','settings','设置',page==='settings');
+}
+
+function renderHome(){
+  topbar.innerHTML='<h2>RemoteBy</h2><button class="icon-btn" onclick="go(\'settings\')">'+ic('settings')+'</button>';
+  content.innerHTML=
+    '<div class="section-label">远程桌面 · VNC</div>'+
+    card('vnc','开发服务器','192.168.1.20:5900')+
+    card('vnc','家庭 NAS','10.0.0.8:5901')+
+    '<div class="section-label">安全终端 · SSH</div>'+
+    card('ssh','云服务器','root@47.98.x.x:22')+
+    card('ssh','树莓派','pi@192.168.1.30:22')+
+    '<div class="fab" onclick="go(\'vnc\')">'+ic('add')+' 新建连接</div>';
+  renderNav();
+}
+function card(type,name,addr){
+  return '<div class="conn-card" onclick="go(\''+(type==='vnc'?'vnc':'terminal')+'\')">'+
+    '<div class="conn-icon '+type+'">'+ic(type==='vnc'?'computer':'terminal')+'</div>'+
+    '<div class="conn-info"><div class="name">'+name+'</div><div class="addr">'+addr+'</div></div>'+
+    '<div class="conn-actions"><button class="icon-btn">'+ic('edit')+'</button><button class="icon-btn">'+ic('delete')+'</button>'+ic('chevron')+'</div></div>';
+}
+
+function renderVnc(){
+  topbar.innerHTML='<button class="icon-btn" onclick="go(\'home\')">'+ic('back')+'</button>'+
+    '<h2 style="font-size:16px">开发服务器<div class="subtitle">已连接 · 192.168.1.20</div></h2>'+
+    '<button class="icon-btn" onclick="go(\'home\')">'+ic('power')+'</button>';
+  content.innerHTML=
+    '<div style="height:100%;display:flex;flex-direction:column">'+
+    '<div style="flex:1;position:relative;background:#000">'+
+      '<div class="vnc-status"><span class="led"></span> VNC 已连接 · 32 位色</div>'+
+      '<div class="desktop-body" style="padding-top:44px">'+
+        '<div class="win"><div class="bar"></div><div class="bar s"></div><div class="term-line"><span class="p">user@server:~$</span> ls -la</div><div class="term-line">total 48  drwxr-xr-x  ...</div><div class="term-line"><span class="p">user@server:~$</span> <span class="cursor-blink"></span></div></div>'+
+        '<div class="win" style="width:60%"><div class="bar x"></div><div class="bar s"></div></div>'+
+      '</div>'+
+    '</div>'+
+    '<div class="keytabs">'+
+      ['←','↑','↓','→','Enter','Esc','Tab','⌫','Ctrl+C'].map((k,i)=>'<div class="key '+(i>=8?'primary':'')+'">'+k+'</div>').join('')+
+    '</div>'+
+    '<div class="inputbar"><div class="field">发送到远端…</div><button class="sendbtn">发送</button></div>'+
+    '</div>';
+  renderNav();
+}
+
+function renderTerminal(){
+  topbar.innerHTML='<button class="icon-btn" onclick="go(\'home\')">'+ic('back')+'</button>'+
+    '<h2 style="font-size:16px">云服务器<div class="subtitle">SSH 已连接</div></h2>'+
+    '<button class="icon-btn" onclick="go(\'home\')">'+ic('power')+'</button>';
+  content.innerHTML=
+    '<div style="display:flex;flex-direction:column;height:100%">'+
+    '<div class="tabs"><div class="tab '+(sshTab==='terminal'?'active':'')+'" onclick="setTab(\'terminal\')">终端</div><div class="tab '+(sshTab==='files'?'active':'')+'" onclick="setTab(\'files\')">文件</div></div>'+
+    (sshTab==='terminal'
+      ? '<div class="terminal-wrap"><div class="terminal-screen">'+
+        '<div class="term-green">Welcome to Ubuntu 24.04 LTS</div>'+
+        '<div class="term-gray">Last login: Fri Dec 12 14:32 on pts/0</div><br>'+
+        '<div><span class="term-blue">root@server:~#</span> uname -a</div>'+
+        '<div>Linux server 6.8.0 x86_64 GNU/Linux</div>'+
+        '<div><span class="term-blue">root@server:~#</span> df -h</div>'+
+        '<div>Filesystem Size Used Avail Use% Mounted</div>'+
+        '<div>/dev/sda1  40G  12G  26G  32% /</div>'+
+        '<div><span class="term-yellow">tmpfs</span>     2G     0  2G   0% /dev/shm</div><br>'+
+        '<div><span class="term-blue">root@server:~#</span> <span class="cursor-blink"></span></div>'+
+        '</div><div class="term-shortcuts"><div class="chip">Ctrl+C</div><div class="chip">Tab</div><div class="chip">Esc</div><div class="chip">↑</div><div class="chip">↓</div></div>'+
+        '<div class="inputbar"><div class="field">输入命令…</div><button class="sendbtn">执行</button></div></div>'
+      : filesHtml())+
+    '</div>';
+  renderNav();
+}
+
+function filesHtml(){
+  return '<div class="pathbar"><button class="icon-btn" style="width:34px;height:34px">'+ic('up')+'</button><div class="p">/home/root</div>'+
+    '<button class="icon-btn" style="width:34px;height:34px">'+ic('refresh')+'</button>'+
+    '<button class="icon-btn" style="width:34px;height:34px">'+ic('newfolder')+'</button>'+
+    '<button class="icon-btn" style="width:34px;height:34px">'+ic('upload')+'</button></div>'+
+    fileRow('projects','文件夹 · 4 项',true)+
+    fileRow('backup.tar.gz','12.4 MB · 2026-12-10',false)+
+    fileRow('notes.md','2.1 KB · 2026-12-11',false)+
+    fileRow('.bashrc','3.2 KB · 2026-09-01',false)+
+    fileRow('docker-compose.yml','856 B · 2026-11-28',false);
+}
+function fileRow(n,m,isDir){
+  return '<div class="file-row"><div class="f-icon">'+ic(isDir?'folder':'file')+'</div>'+
+    '<div class="f-info"><div class="n">'+n+'</div><div class="m">'+m+'</div></div>'+
+    (isDir?'':'<button class="icon-btn">'+ic('download')+'</button>')+
+    '<button class="icon-btn">'+ic('delete')+'</button></div>';
+}
+
+function renderSettings(){
+  topbar.innerHTML='<button class="icon-btn" onclick="go(\'home\')">'+ic('back')+'</button><h2>设置</h2>';
+  content.innerHTML=
+    '<div class="setting-group-title">外观</div>'+
+    '<div class="setting-row" onclick="alert(\'深色模式：跟随系统 / 始终浅色 / 始终深色\')"><div class="s-ic">'+ic('dark')+'</div><div class="s-txt"><div class="t">深色模式</div><div class="s">跟随系统</div></div>'+ic('chevron')+'</div>'+
+    '<div class="setting-row" onclick="toggleDynamic(this)"><div class="s-ic">'+ic('palette')+'</div><div class="s-txt"><div class="t">动态配色</div><div class="s">跟随系统壁纸取色（Android 12+）</div></div><div class="switch '+(dynamicOn?'on':'')+'"></div></div>'+
+    '<div class="setting-group-title">关于</div>'+
+    '<div class="about-card"><div class="t">RemoteBy v1.0.0</div><div class="s">VNC 客户端 + SSH 终端 / SFTP<br>基于 Material Design 3 设计</div></div>';
+  renderNav();
+}
+
+function toggleDynamic(el){ dynamicOn=!dynamicOn; el.querySelector('.switch').classList.toggle('on',dynamicOn); }
+function setTab(t){ sshTab=t; renderTerminal(); }
+function go(p){
+  if(p==='home'){}
+  page=p;
+  if(p==='home') renderHome();
+  else if(p==='vnc') renderVnc();
+  else if(p==='terminal'){sshTab='terminal';renderTerminal();}
+  else if(p==='files'){sshTab='files';renderTerminal();}
+  else if(p==='settings') renderSettings();
+}
+renderHome();
+</script>
+</body>
+</html>

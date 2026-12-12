@@ -1,0 +1,191 @@
+package com.remoteby.app.ssh
+
+import com.jcraft.jsch.ChannelShell
+import com.jcraft.jsch.JSch
+import com.jcraft.jsch.Session
+import com.jcraft.jsch.UserInfo
+import com.remoteby.app.data.ConnectionProfile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+
+enum class SshState {
+    IDLE, CONNECTING, CONNECTED, DISCONNECTED, ERROR
+}
+
+/** 基于 JSch 的 SSH 会话管理：建立连接、启动交互式 shell、发送输入。 */
+class SshManager(private val profile: ConnectionProfile) {
+
+    private val _state = MutableStateFlow(SshState.IDLE)
+    val state: StateFlow<SshState> = _state.asStateFlow()
+
+    private val _message = MutableStateFlow("")
+    val message: StateFlow<String> = _message.asStateFlow()
+
+    private var jsch: JSch? = null
+    private var session: Session? = null
+    private var shell: ChannelShell? = null
+    private var writer: OutputStream? = null
+    private val running = AtomicBoolean(false)
+
+    /** SSH 隧道管理器（连接成功后创建） */
+    @Volatile var tunnelManager: SshTunnelManager? = null
+        private set
+    /** 连接成功回调，用于让 ViewModel 应用隧道配置 */
+    var onConnected: ((Session) -> Unit)? = null
+
+    fun connect(cols: Int, rows: Int) {
+        _state.value = SshState.CONNECTING
+        _message.value = "正在连接 ${profile.host}:${profile.port}"
+        try {
+            JSch.setConfig("StrictHostKeyChecking", "no")
+            // 认证顺序：配置了私钥则优先公钥，否则优先密码。keyboard-interactive
+            // 在多数 Linux 服务器（如 Ubuntu 默认配置）上是必需项。
+            val authOrder = if (profile.usePrivateKey && profile.privateKeyContent.isNotBlank())
+                "publickey,password,keyboard-interactive"
+            else
+                "password,keyboard-interactive,publickey"
+            JSch.setConfig("PreferredAuthentications", authOrder)
+
+            val j = JSch()
+            var identityAdded = false
+            if (profile.usePrivateKey && profile.privateKeyContent.isNotBlank()) {
+                try {
+                    j.addIdentity(
+                        "remoteByKey",
+                        profile.privateKeyContent.toByteArray(Charsets.UTF_8),
+                        if (profile.password.isNotBlank()) profile.password.toByteArray(Charsets.UTF_8) else null,
+                        null
+                    )
+                    identityAdded = true
+                } catch (e: Exception) {
+                    _message.value = "私钥解析失败: ${e.message ?: e.javaClass.simpleName}，将尝试密码登录"
+                }
+            }
+            // 关键：必须设置 UserInfo，否则 keyboard-interactive / password 认证
+            // 无法响应服务器的凭据挑战，导致 "Auth fail"。
+            val s = j.getSession(profile.username, profile.host, profile.port)
+            val userInfo = object : UserInfo {
+                override fun getPassword(): String = profile.password
+                override fun getPassphrase(): String = profile.password
+                override fun promptPassword(message: String?): Boolean = profile.password.isNotBlank()
+                override fun promptPassphrase(message: String?): Boolean = profile.password.isNotBlank()
+                override fun promptYesNo(message: String?): Boolean = true
+                override fun showMessage(message: String?) {
+                    if (!message.isNullOrBlank()) _message.value = message
+                }
+            }
+            s.setUserInfo(userInfo)
+            if (profile.password.isNotBlank()) s.setPassword(profile.password)
+            s.connect(15_000)
+            jsch = j
+            session = s
+            tunnelManager = SshTunnelManager(s)
+            _state.value = SshState.CONNECTED
+            _message.value = if (identityAdded) "已连接（私钥）" else "已连接"
+            // 通知 ViewModel 应用隧道配置（在 IO 线程，隧道 start 含网络操作）
+            try { onConnected?.invoke(s) } catch (_: Exception) {}
+            startShell(cols, rows)
+        } catch (e: Exception) {
+            _state.value = SshState.ERROR
+            _message.value = "连接失败: ${friendlyError(e)}"
+        }
+    }
+
+    /** 把底层异常翻译成中文提示，方便用户自查连接参数。 */
+    private fun friendlyError(e: Exception): String {
+        val msg = e.message ?: e.javaClass.simpleName
+        return when {
+            msg.contains("Auth fail", true) || msg.contains("authentication", true) ->
+                "认证失败，请核对用户名/密码或私钥（服务器可能禁用密码登录）"
+            msg.contains("timeout", true) || e is java.net.SocketTimeoutException ->
+                "连接超时，请检查主机地址、端口及网络连通性"
+            msg.contains("refused", true) ->
+                "连接被拒绝，请确认 SSH 服务已启动、端口正确"
+            msg.contains("UnknownHost", true) || e is java.net.UnknownHostException ->
+                "无法解析主机地址，请检查地址是否填写正确"
+            msg.contains("unreachable", true) ->
+                "网络不可达，请检查路由或防火墙"
+            else -> msg
+        }
+    }
+
+    private fun startShell(cols: Int, rows: Int) {
+        val s = session ?: return
+        try {
+            val ch = s.openChannel("shell") as ChannelShell
+            ch.setPtyType("xterm-256color")
+            ch.setPtySize(cols, rows, 0, 0)
+            ch.connect(10_000)
+            shell = ch
+            writer = ch.outputStream
+            running.set(true)
+
+            Thread({
+                val buf = ByteArray(8192)
+                try {
+                    while (running.get()) {
+                        val n = ch.inputStream.read(buf)
+                        if (n < 0) break
+                        if (n > 0) onShellData?.invoke(buf.copyOf(n))
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    if (running.getAndSet(false)) {
+                        _state.value = SshState.DISCONNECTED
+                        onShellClosed?.invoke()
+                    }
+                }
+            }, "SSH-Shell-Reader").apply { isDaemon = true; start() }
+        } catch (e: Exception) {
+            _state.value = SshState.ERROR
+            _message.value = "启动 Shell 失败: ${e.message}"
+        }
+    }
+
+    /** shell 输出字节回调（后台线程） */
+    var onShellData: ((ByteArray) -> Unit)? = null
+    var onShellClosed: (() -> Unit)? = null
+
+    fun sendInput(text: String) {
+        try {
+            writer?.write(text.toByteArray(Charsets.UTF_8))
+            writer?.flush()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun resize(cols: Int, rows: Int) {
+        try {
+            (shell as? ChannelShell)?.setPtySize(cols, rows, 0, 0)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun getSession(): Session? = session
+
+    fun disconnect() {
+        running.set(false)
+        try {
+            tunnelManager?.close()
+        } catch (_: Exception) {
+        }
+        tunnelManager = null
+        try {
+            shell?.disconnect()
+        } catch (_: Exception) {
+        }
+        try {
+            session?.disconnect()
+        } catch (_: Exception) {
+        }
+        shell = null
+        session = null
+        writer = null
+        jsch = null
+        _state.value = SshState.DISCONNECTED
+        _message.value = "已断开"
+    }
+}

@@ -25,6 +25,23 @@ class SftpManager(private val session: Session) {
         channel = ch
     }
 
+    /** SFTP 会话的真实起始目录（JSch 不展开 "~"，须用 pwd() 获取）。 */
+    fun home(): String = try {
+        channel?.pwd()?.takeIf { it.isNotBlank() } ?: "/"
+    } catch (_: Exception) {
+        "/"
+    }
+
+    /** 将用户路径中的前导 ~ 展开为真实 home 目录。 */
+    fun expandHome(path: String): String {
+        if (path != "~" && !path.startsWith("~/")) return path
+        val h = home().trimEnd('/')
+        return when (path) {
+            "~" -> h.ifEmpty { "/" }
+            else -> h + path.removePrefix("~")
+        }
+    }
+
     fun list(path: String): List<SftpEntry> {
         val ch = channel ?: return emptyList()
         val result = mutableListOf<SftpEntry>()

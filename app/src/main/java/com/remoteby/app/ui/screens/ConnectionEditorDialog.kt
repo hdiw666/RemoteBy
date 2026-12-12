@@ -10,6 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -22,6 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -33,6 +39,7 @@ import com.remoteby.app.data.ConnectionType
 @Composable
 fun ConnectionEditorDialog(
     initial: ConnectionProfile?,
+    sshProfiles: List<ConnectionProfile> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (ConnectionProfile) -> Unit
 ) {
@@ -46,6 +53,7 @@ fun ConnectionEditorDialog(
     var password by remember { mutableStateOf(initial?.password ?: "") }
     var useKey by remember { mutableStateOf(initial?.usePrivateKey ?: false) }
     var keyContent by remember { mutableStateOf(initial?.privateKeyContent ?: "") }
+    var viaSshId by remember { mutableStateOf(initial?.viaSshId ?: "") }
 
     fun buildProfile(): ConnectionProfile {
         val p = when (type) {
@@ -53,7 +61,8 @@ fun ConnectionEditorDialog(
                 name = name.ifBlank { host },
                 host = host,
                 port = port.toIntOrNull() ?: 5900,
-                password = password
+                password = password,
+                viaSshId = viaSshId
             )
 
             ConnectionType.SSH -> ConnectionProfile.ssh(
@@ -164,6 +173,45 @@ fun ConnectionEditorDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (type == ConnectionType.VNC) {
+                    var tunnelExpanded by remember { mutableStateOf(false) }
+                    Text(stringResource(R.string.editor_via_ssh), style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.foundation.layout.Box {
+                        OutlinedTextField(
+                            value = sshProfiles.find { it.id == viaSshId }?.name
+                                ?: stringResource(R.string.editor_via_ssh_none),
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(stringResource(R.string.editor_via_ssh)) },
+                            trailingIcon = {
+                                IconButton(onClick = { tunnelExpanded = true }) {
+                                    androidx.compose.material3.Icon(
+                                        Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = tunnelExpanded,
+                            onDismissRequest = { tunnelExpanded = false },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(R.string.editor_via_ssh_none)) },
+                                onClick = { viaSshId = ""; tunnelExpanded = false }
+                            )
+                            sshProfiles.forEach { sp ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("${sp.name} (${sp.username}@${sp.host})") },
+                                    onClick = { viaSshId = sp.id; tunnelExpanded = false }
+                                )
+                            }
+                        }
+                    }
+                }
 
                 if (type == ConnectionType.SSH) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

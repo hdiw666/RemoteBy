@@ -33,6 +33,8 @@
     <string name="editor_vnc_password">VNC password</string>
     <string name="editor_ssh_password">SSH password</string>
     <string name="editor_rdp_password">RDP password</string>
+    <string name="editor_via_ssh">SSH tunnel (jump host)</string>
+    <string name="editor_via_ssh_none">None (direct)</string>
     <string name="editor_use_key">Use private key</string>
     <string name="editor_key_content">Private key (PEM)</string>
 

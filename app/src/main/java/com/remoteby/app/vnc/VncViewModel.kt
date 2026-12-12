@@ -3,14 +3,18 @@ package com.remoteby.app.vnc
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.remoteby.app.data.ConnectionProfile
+import com.remoteby.app.ssh.VncSshTunnel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class VncViewModel : ViewModel() {
 
     private var engine: AvncVncEngine? = null
+    private var tunnel: VncSshTunnel? = null
 
     private val _state = MutableStateFlow(VncState.IDLE)
     val state: StateFlow<VncState> = _state.asStateFlow()
@@ -44,9 +48,36 @@ class VncViewModel : ViewModel() {
         override fun onBell() { /* 可播放提示音 */ }
     }
 
-    fun connect(profile: ConnectionProfile, quality: Int) {
+    /**
+     * 连接 VNC。[sshProfile] 非空时先经该 SSH 连接建立本地端口转发，
+     * VNC 客户端改连 127.0.0.1:<隧道端口>，实现“VNC over SSH 隧道”。
+     */
+    fun connect(profile: ConnectionProfile, quality: Int, sshProfile: ConnectionProfile? = null) {
         disconnect()
-        val eng = AvncVncEngine(profile.host, profile.port, profile.password, quality, listener)
+        if (sshProfile == null) {
+            startEngine(profile.host, profile.port, profile.password, quality)
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.value = VncState.CONNECTING
+            _message.value = "正在建立 SSH 隧道…"
+            try {
+                val t = VncSshTunnel()
+                val boundPort = t.open(sshProfile, profile.host, profile.port)
+                tunnel = t
+                _message.value = "SSH 隧道已建立，正在连接 VNC（本地端口 $boundPort）"
+                withContext(Dispatchers.Main) {
+                    startEngine("127.0.0.1", boundPort, profile.password, quality)
+                }
+            } catch (e: Exception) {
+                _state.value = VncState.ERROR
+                _message.value = "SSH 隧道建立失败: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+    }
+
+    private fun startEngine(host: String, port: Int, password: String, quality: Int) {
+        val eng = AvncVncEngine(host, port, password, quality, listener)
         engine = eng
         eng.connect()
     }
@@ -56,6 +87,8 @@ class VncViewModel : ViewModel() {
     fun disconnect() {
         engine?.disconnect()
         engine = null
+        tunnel?.close()
+        tunnel = null
     }
 
     fun sendPointer(x: Int, y: Int, mask: Int) {

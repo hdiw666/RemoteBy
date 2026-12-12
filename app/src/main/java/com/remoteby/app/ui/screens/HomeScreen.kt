@@ -169,6 +169,7 @@ fun HomeScreen(
     if (showEditor) {
         ConnectionEditorDialog(
             initial = editing,
+            sshProfiles = sshList,
             onDismiss = { showEditor = false },
             onSave = { profile ->
                 scope.launch {

@@ -20,16 +20,19 @@ data class ConnectionProfile(
     val usePrivateKey: Boolean = false,
     val privateKeyContent: String = "",
     val tunnels: List<TunnelConfig> = emptyList(),
+    /** VNC 专用：经哪条 SSH 连接建立隧道（存 SSH profile 的 id，空=直连） */
+    val viaSshId: String = "",
     val createdAt: Long = System.currentTimeMillis()
 ) {
     companion object {
-        fun vnc(name: String, host: String, port: Int = 5900, password: String = "") =
+        fun vnc(name: String, host: String, port: Int = 5900, password: String = "", viaSshId: String = "") =
             ConnectionProfile(
                 name = name,
                 type = ConnectionType.VNC,
                 host = host,
                 port = port,
-                password = password
+                password = password,
+                viaSshId = viaSshId
             )
 
         fun ssh(

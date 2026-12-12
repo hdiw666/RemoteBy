@@ -161,9 +161,10 @@ class SshViewModel : ViewModel() {
             _error.value = null
             try {
                 val mgr = sftp ?: SftpManager(session).also { it.connect(); sftp = it }
-                val entries = mgr.list(path)
+                val actualPath = mgr.expandHome(path)
+                val entries = mgr.list(actualPath)
                 _sftpEntries.value = entries
-                _currentPath.value = path
+                _currentPath.value = actualPath
             } catch (e: Exception) {
                 _error.value = "读取目录失败: ${e.message}"
             } finally {

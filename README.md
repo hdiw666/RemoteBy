@@ -14,7 +14,7 @@
 
 | 模块 | 能力 |
 |------|------|
-| **远程桌面（VNC）** | **已替换为 AVNC 的 native 内核（libvncclient，GPLv3）**：RFB 3.3/3.8、VNC Auth/TLS/VeNCrypt、Raw/CoRRE/Hextile/**ZRLE/Tight** 等多种编码，OpenGL ES 纹理渲染（高画质不卡）；触摸映射鼠标、长按右键、双指缩放；虚拟键盘（**简洁 / Win / Linux / Mac 四种布局**）、**组合快捷键独立菜单**、**键盘可折叠**、**VNC Viewer 风格鼠标菜单**、文本批量发送 |
+| **远程桌面（VNC）** | **已替换为 AVNC 的 native 内核（libvncclient，GPLv3）**：RFB 3.3/3.8、VNC Auth/TLS/VeNCrypt、Raw/CoRRE/Hextile/**ZRLE/Tight** 等多种编码，OpenGL ES 纹理渲染（高画质不卡）；触摸映射鼠标、长按右键、双指缩放；虚拟键盘（**简洁 / Win / Linux / Mac 四种布局**）、**组合快捷键独立菜单**、**键盘可折叠**、**VNC Viewer 风格鼠标菜单**、文本批量发送；**VNC over SSH 隧道**：连接可绑定一条已保存的 SSH 连接作跳板，经本地端口转发访问内网/本机 VNC 服务 |
 | **远程桌面（RDP）** | **新增**：基于 FreeRDP 2.x native 内核（Apache-2.0），支持 NLA/TLS、用户名密码认证、图形管道（RFX）、鼠标/键盘输入、虚拟键盘；连接管理与 VNC/SSH 统一 |
 
 | **SSH 终端** | JSch 交互式 Shell、ANSI/VT100 转义解析（SGR 颜色、256 色、**24 位真彩色**、**反显**、下划线、光标定位、清屏）、**增量 UTF-8 解码 + 内置 Nerd Font**（完美显示 zsh p10k 主题图标/powerline）、可切换终端字体、**Termux 风格虚拟键**（Esc/Ctrl/Alt/Tab/- /｜/~ + 方向键，Ctrl/Alt 为粘滞修饰键配合手机键盘输入组合键）、**输入即发送**（逐字符直发，回车执行） |

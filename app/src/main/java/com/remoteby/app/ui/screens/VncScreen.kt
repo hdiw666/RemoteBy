@@ -80,7 +80,11 @@ fun VncRoute(
     val vm: VncViewModel = viewModel()
 
     if (profile != null) {
-        LaunchedEffect(profile.id, settings.vncQuality) { vm.connect(profile, settings.vncQuality) }
+        val sshProfile = profile.viaSshId.takeIf { it.isNotBlank() }
+            ?.let { id -> connections.find { it.id == id && it.type == com.remoteby.app.data.ConnectionType.SSH } }
+        LaunchedEffect(profile.id, settings.vncQuality, profile.viaSshId) {
+            vm.connect(profile, settings.vncQuality, sshProfile)
+        }
         VncScreen(
             vm = vm,
             profile = profile,

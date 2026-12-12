@@ -33,6 +33,8 @@
     <string name="editor_vnc_password">VNC 密码</string>
     <string name="editor_ssh_password">SSH 密码</string>
     <string name="editor_rdp_password">RDP 密码</string>
+    <string name="editor_via_ssh">SSH 隧道（跳板机）</string>
+    <string name="editor_via_ssh_none">不使用（直连）</string>
     <string name="editor_use_key">使用私钥登录</string>
     <string name="editor_key_content">私钥内容（PEM）</string>
 

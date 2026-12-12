@@ -156,7 +156,11 @@ class VncGlView @JvmOverloads constructor(
         accumY -= stepY
         virtualX = (virtualX + stepX).coerceIn(0, (frameW - 1).coerceAtLeast(0))
         virtualY = (virtualY + stepY).coerceIn(0, (frameH - 1).coerceAtLeast(0))
+        // 关键：movePointer 只更新 native 内部坐标与本地光标渲染，并向 observer 报告，
+        // 但绝不向 VNC 服务端发包（见 VncClient.moveClientPointer 注释）。
+        // 必须再发一次 mask=0 的 PointerEvent，远端光标才会真正移动。
         engineProvider()?.movePointer(virtualX, virtualY)
+        pointerListener?.invoke(virtualX, virtualY, 0)
     }
 
     fun notifyFrameUpdated() {
@@ -253,7 +257,9 @@ class VncGlView @JvmOverloads constructor(
                                 accumY -= stepY
                                 virtualX = (virtualX + stepX).coerceIn(0, (frameW - 1).coerceAtLeast(0))
                                 virtualY = (virtualY + stepY).coerceIn(0, (frameH - 1).coerceAtLeast(0))
+                                // movePointer 仅更新本地光标，必须补发 PointerEvent 远端才会动
                                 engineProvider()?.movePointer(virtualX, virtualY)
+                                pointerListener?.invoke(virtualX, virtualY, 0)
                                 // 让画面跟随指针居中（相对模式手感）
                                 centerOnPointer(virtualX, virtualY)
                             }

@@ -27,8 +27,13 @@ class SshManager(private val profile: ConnectionProfile) {
     private var session: Session? = null
     private var shell: ChannelShell? = null
     private val running = AtomicBoolean(false)
-    /** 写入需串行化：UI 输入与虚拟键可能并发调用 */
-    private val writeLock = Any()
+    /**
+     * 参考 ConnectBot / YukiSSH：JSch 的 channel.write() 底层是 socket 网络写，
+     * 绝不能在 UI 主线程执行（会抛 NetworkOnMainThreadException）。
+     * UI 线程只把字节放入队列，由专用后台写线程串行取出并写入 channel。
+     */
+    private val writeQueue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+    @Volatile private var writeThread: Thread? = null
     /** 记住 PTY 尺寸，shell 重建时复用 */
     private var shellCols: Int = 80
     private var shellRows: Int = 24
@@ -133,10 +138,9 @@ class SshManager(private val profile: ConnectionProfile) {
             ch.connect(10_000)
             log("startShell: shell channel 已连接 isConnected=${ch.isConnected} isClosed=${ch.isClosed}")
             shell = ch
-            // 关键修复：JSch 的 getOutputStream() 每次都 new 一个全新的流实例，
-            // 绝不能缓存复用——一旦该实例被关闭，之后所有写入都会抛 "Already closed"。
-            // 因此这里不再保存 writer，sendInput 每次都向 channel 现取新流。
+            // 启动专用后台写线程：UI 只入队，socket 写在此线程完成（参考 ConnectBot）
             running.set(true)
+            startWriterThread()
 
             Thread({
                 val buf = ByteArray(8192)
@@ -172,25 +176,47 @@ class SshManager(private val profile: ConnectionProfile) {
     var onShellData: ((ByteArray) -> Unit)? = null
     var onShellClosed: (() -> Unit)? = null
 
-    fun sendInput(text: String) {
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        val ch = shell
-        log("sendInput: len=${bytes.size} text=[${text.take(12).replace("\r", "\\r").replace("\n", "\\n")}] shell=${ch != null} isConnected=${ch?.isConnected} isClosed=${ch?.isClosed}")
-        if (ch == null || !ch.isConnected || ch.isClosed) {
-            log("sendInput: !! shell 不可用（null/未连接/已关闭），数据丢弃，尝试重连")
-            return
-        }
-        synchronized(writeLock) {
-            try {
-                // 每次现取全新 outputStream，绝不复用缓存实例（复用会 Already closed）
-                val stream = ch.outputStream
-                stream.write(bytes)
-                stream.flush()
-                log("sendInput: 写入成功（新流）len=${bytes.size}")
-            } catch (e: Exception) {
-                log("sendInput: !! 写入异常 ${e.javaClass.simpleName}: ${e.message}")
+    /**
+     * 专用写线程：阻塞取队列，在后台完成真正的 socket 写入。
+     * 这是修复 NetworkOnMainThreadException 的核心——UI 线程绝不碰网络写。
+     */
+    private fun startWriterThread() {
+        if (writeThread?.isAlive == true) return
+        val t = Thread({
+            log("writer: 写线程启动")
+            while (running.get()) {
+                try {
+                    // poll 带超时，便于断开时能及时退出
+                    val bytes = writeQueue.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        ?: continue
+                    val ch = shell
+                    if (ch == null || !ch.isConnected || ch.isClosed) {
+                        log("writer: !! shell 不可用，丢弃 ${bytes.size} 字节")
+                        continue
+                    }
+                    // 每次现取全新 outputStream，绝不缓存复用（复用会 Already closed）
+                    val stream = ch.outputStream
+                    stream.write(bytes)
+                    stream.flush()
+                    log("writer: 写入成功 len=${bytes.size}")
+                } catch (e: InterruptedException) {
+                    break
+                } catch (e: Exception) {
+                    log("writer: !! 写入异常 ${e.javaClass.simpleName}: ${e.message}")
+                }
             }
-        }
+            log("writer: 写线程退出")
+        }, "SSH-Shell-Writer").apply { isDaemon = true }
+        writeThread = t
+        t.start()
+    }
+
+    /** UI 线程调用：只负责任务入队，绝不在此做网络写。 */
+    fun sendInput(text: String) {
+        if (text.isEmpty()) return
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        log("sendInput: 入队 len=${bytes.size} text=[${text.take(12).replace("\r", "\\r").replace("\n", "\\n")}]")
+        writeQueue.offer(bytes)
     }
 
     fun resize(cols: Int, rows: Int) {
@@ -204,6 +230,9 @@ class SshManager(private val profile: ConnectionProfile) {
 
     fun disconnect() {
         running.set(false)
+        writeThread?.interrupt()
+        writeThread = null
+        writeQueue.clear()
         try {
             tunnelManager?.close()
         } catch (_: Exception) {

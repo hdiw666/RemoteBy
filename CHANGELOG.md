@@ -1,6 +1,6 @@
 # 更新日志（Changelog）
 
-本项目版本变更记录。预编译 APK 下载地址：[GitHub Releases 仓库](https://github.com/hdiw666/RemoteBy-Releases) · [Gitee Releases 仓库](https://gitee.com/hdiw666/RemoteBy-Releases)
+本项目版本变更记录。预编译 APK 下载地址：[GitHub releases/](https://github.com/hdiw666/RemoteBy/tree/main/releases) · [Gitee releases/](https://gitee.com/hdiw666/RemoteBy/tree/master/releases)
 
 ---
 
@@ -9,7 +9,7 @@
 - **修复独立触摸板无响应**：触摸板手势由双 `pointerInput`（drag/tap 争抢事件）改为原生 `View + GestureDetector` 统一处理，滑动/轻点/长按/双击均可靠生效（VNC、RDP 同步受益）。
 - **画板滑动模式方向取反**：VNC「画板滑动」相对位移方向反转，改为手指滑动方向即画面跟手方向。
 - 采用 **GPL-3.0-or-later** 协议并附完整 LICENSE。
-- 预编译 APK 迁移至独立 Releases 仓库（GitHub/Gitee 均按普通 Git 文件存储，无需 LFS），主仓库不再内嵌二进制；主仓库启用 Gitee 原生仓库镜像自动同步。
+- 预编译 APK 存放于主仓库 `releases/` 目录（普通 Git 文件，无需 LFS）；主仓库改用 Gitee 原生仓库镜像 webhook 即时同步。
 
 ## v1.3.5（versionCode 9）
 

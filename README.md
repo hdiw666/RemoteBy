@@ -1,5 +1,14 @@
 # RemoteBy — 手机端 VNC + RDP + SSH 工具（Material Design 3）
 
+<div align="center">
+
+[![GitHub 仓库](https://img.shields.io/badge/GitHub-源码与下载-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hdiw666/RemoteBy)
+[![Gitee 仓库](https://img.shields.io/badge/Gitee-国内镜像-C71D36?style=for-the-badge&logoColor=white)](https://gitee.com/hdiw666/RemoteBy)
+
+![AI 生成水印](https://img.shields.io/badge/AI%20Generated-Tencent%20Hunyuan-7B68EE?style=for-the-badge)
+
+</div>
+
 一款 Android 原生 App：手机作为 **VNC 客户端（主控端）** 连接并操控远程桌面，新增 **RDP 远程桌面（Windows RDP）**，同时提供 **SSH 交互式终端** 与 **SFTP 文件管理**。整体采用 Google Material Design 3 设计语言，支持动态取色（Android 12+）与深色/浅色模式。
 
 > ✅ v1.3.3：修复 VNC 系统键盘输入法——按输入法组合状态区分「拼音组合中/已上屏」，避免逐字母误发与打断输入法；退格映射为远端 BackSpace，回车键映射为远端回车（KEY_RETURN）。中英文/数字输入、退格、回车均可用。
@@ -225,6 +234,12 @@ SSH 连接后若使用 zsh 的 PowerLevel10k 主题出现方框/乱码，按以�
 cd preview && python3 -m http.server 8899
 # 浏览器打开 http://localhost:8899
 ```
+
+---
+
+## AI 生成水印（AI Watermark）
+
+> 🤖 **AI 生成声明**：本文档及项目中的部分源码由人工智能助手 **腾讯混元（Tencent Hunyuan / Hy）** 辅助生成与撰写，并经项目作者审阅、修改与测试后发布。保留此水印标记，用于标明内容中包含 AI 参与创作的部分。
 
 ---
 

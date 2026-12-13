@@ -74,7 +74,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.remoteby.app.R
@@ -241,8 +240,15 @@ private fun SessionHost(
         }
         onDispose { vm.onTunnelsChanged = null }
     }
+    // 列数按屏幕宽度确定，并传给 PTY/终端网格；渲染字号由同一列数反推，三者一致才不会折行错位。
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val termCols = when {
+        screenWidthDp >= 600 -> 80      // 平板 / 折叠屏展开
+        screenWidthDp >= 440 -> 56      // 大屏手机 / 横屏
+        else -> 40                      // 普通手机竖屏
+    }
     LaunchedEffect(session.id) {
-        if (vm.state.value == SshState.IDLE) vm.connect(session.profile)
+        if (vm.state.value == SshState.IDLE) vm.connect(session.profile, termCols)
     }
     SshScreen(vm = vm, profile = session.profile, settings = settings, onBack = onBack, onSettings = onSettings)
 }
@@ -356,14 +362,14 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
     val listState = rememberLazyListState()
     val terminalFontFamily = TerminalFonts.familyOf(fontId)
 
-    // 终端字号自适应：以竖屏约 40 列（Termux/SSH 常见舒适宽度）为目标，让字符横向撑满可用宽度，
-    // 而不是固定 80 列把手机字号压到下限。等宽 mono 字宽约为字号的 0.6 倍。
-    // 行高按字号 1.2 倍，兼顾紧凑与可读性。
+    // 终端比例关键：字号必须按“实际 PTY 列数”反推，让一行 N 个字符恰好横向铺满可用宽度。
+    // 列数由 SessionHost 按屏宽确定并写入 VM（与终端网格、PTY 完全一致），这里读取同一值，
+    // 避免因列数与字号用了不同的目标值导致长行超出屏宽自动折行、p10k 色块错位。
+    // 等宽 mono 字宽约为字号的 0.6 倍；左右各 8dp 内边距；行高约 1.2 倍兼顾紧凑与可读。
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val targetColumns = if (screenWidthDp >= 600) 80 else 40
-    val fontSp = ((screenWidthDp - 16f) / targetColumns / 0.6f)
-        .coerceIn(12f, 20f).roundToInt()
-    val lineSp = (fontSp * 1.2f).roundToInt()
+    val actualCols by vm.termCols.collectAsStateWithLifecycle()
+    val fontSp = ((screenWidthDp - 16f) / actualCols / 0.6f).coerceIn(10f, 26f)
+    val lineSp = fontSp * 1.2f
 
     // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
     val ime = rememberImeBridgeController()
@@ -433,12 +439,15 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
                 }
         ) {
             items(lines) { line ->
+                // 终端是定宽字符网格：每行恰好铺满屏宽，禁止软换行，否则 p10k 色块/表格会错位。
                 Text(
                     text = line,
                     color = Color(0xFFE6E6E6),
                     fontFamily = terminalFontFamily,
                     fontSize = fontSp.sp,
-                    lineHeight = lineSp.sp
+                    lineHeight = lineSp.sp,
+                    softWrap = false,
+                    maxLines = 1
                 )
             }
         }

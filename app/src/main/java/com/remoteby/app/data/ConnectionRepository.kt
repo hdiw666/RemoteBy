@@ -9,8 +9,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -20,7 +24,8 @@ data class AppSettings(
     val darkMode: Boolean? = null,   // null = 跟随系统
     val dynamicColor: Boolean = true,
     val manualTheme: String = "purple",    // 手动取色：purple/blue/teal/green/orange/pink/red/indigo
-    val terminalFont: String = "system",   // system / jetbrains_nf / meslo_nf / noto_sans / ubuntu_mono
+    val terminalFont: String = "meslo_nf", // 默认用内置 Meslo Nerd Font：p10k 的 powerline/图标可正常显示，不再是方框
+                                           // 可选：system / jetbrains_nf / meslo_nf / noto_sans / ubuntu_mono
     val vncKeyboardMode: String = "win",   // simple / win / linux / mac
     val vncQuality: Int = 1,               // 0=高清 1=均衡 2=流畅 3=省电
     val vncInputMode: String = "mouse",    // mouse / touchpad / click
@@ -43,6 +48,26 @@ class ConnectionRepository(private val context: Context) {
     private val vncInputModeKey = stringPreferencesKey("vnc_input_mode")
     private val updateSourceKey = stringPreferencesKey("update_source")
     private val sshDebugLogKey = booleanPreferencesKey("ssh_debug_log")
+    // 字体默认值迁移标记：老版本用户默认值为 system（无 Nerd 字形，p10k 显示方框），升级后一次性迁到 meslo_nf。
+    private val terminalFontMigratedKey = booleanPreferencesKey("terminal_font_migrated_v2")
+    private val migrateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // 仅迁移一次：未迁移且当前仍是默认值 system（即用户从未主动选择）时切到 Meslo Nerd Font；
+        // 已主动选过其它字体的用户不受影响。
+        migrateScope.launch {
+            runCatching {
+                context.appDataStore.edit { prefs ->
+                    if (prefs[terminalFontMigratedKey] != true) {
+                        if (prefs[terminalFontKey] == null || prefs[terminalFontKey] == "system") {
+                            prefs[terminalFontKey] = "meslo_nf"
+                        }
+                        prefs[terminalFontMigratedKey] = true
+                    }
+                }
+            }.onFailure { t -> AppLogger.w("设置", "字体迁移失败: ${t.message}") }
+        }
+    }
 
     val connections: Flow<List<ConnectionProfile>> = context.appDataStore.data.map { prefs ->
         runCatching { json.decodeFromString<List<ConnectionProfile>>(prefs[profilesKey] ?: "[]") }
@@ -55,7 +80,7 @@ class ConnectionRepository(private val context: Context) {
             darkMode = prefs[darkModeKey],
             dynamicColor = prefs[dynamicColorKey] ?: true,
             manualTheme = prefs[manualThemeKey] ?: "purple",
-            terminalFont = prefs[terminalFontKey] ?: "system",
+            terminalFont = prefs[terminalFontKey] ?: "meslo_nf",
             vncKeyboardMode = prefs[vncKeyboardModeKey] ?: "win",
             vncQuality = prefs[vncQualityKey] ?: 1,
             vncInputMode = prefs[vncInputModeKey] ?: "mouse",

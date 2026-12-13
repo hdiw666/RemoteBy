@@ -17,11 +17,16 @@ import java.io.OutputStream
 class SshViewModel : ViewModel() {
 
     companion object {
-        const val TERM_COLS = 64
-        const val TERM_ROWS = 32
+        /** 兜底默认列数；实际列数由界面按屏幕宽度计算后经 connect 传入，保证 PTY/网格/字号一致。 */
+        const val TERM_COLS = 40
+        const val TERM_ROWS = 40
     }
 
-    private val emulator = TerminalEmulator(TERM_COLS, TERM_ROWS)
+    /** 终端网格随连接建立时按屏幕宽度重建；列数与 PTY、渲染字号严格一致，避免长行折行错位。 */
+    private var emulator = TerminalEmulator(TERM_COLS, TERM_ROWS)
+    /** 终端实际使用的列数，供渲染字号反推（与 emulator 网格同值）。 */
+    private val _termCols = MutableStateFlow(TERM_COLS)
+    val termCols = _termCols.asStateFlow()
     /** 终端缓冲区被主线程(connect)与 shell 读取线程共同访问，需加锁保护 */
     private val emulatorLock = Any()
     private var manager: SshManager? = null
@@ -75,9 +80,15 @@ class SshViewModel : ViewModel() {
         }
     }
 
-    fun connect(profile: ConnectionProfile) {
+    /**
+     * @param cols PTY 列数；与 [emulator] 网格、渲染字号三者使用同一值，是保证比例不折叠的关键。
+     */
+    fun connect(profile: ConnectionProfile, cols: Int = TERM_COLS, rows: Int = TERM_ROWS) {
         disconnect()
-        synchronized(emulatorLock) { emulator.clear() }
+        synchronized(emulatorLock) {
+            _termCols.value = cols
+            emulator = TerminalEmulator(cols, rows)
+        }
         feedAndPublish("Connecting to ${profile.username}@${profile.host}:${profile.port} ...\r\n".toByteArray(Charsets.UTF_8))
 
         tunnelConfigs = profile.tunnels
@@ -102,7 +113,7 @@ class SshViewModel : ViewModel() {
         // 关键修复：JSch 的 connect() 是阻塞网络 I/O，必须放在 IO 线程，
         // 否则运行在 Dispatchers.Main 会抛 NetworkOnMainThreadException 导致连接失败。
         viewModelScope.launch(Dispatchers.IO) {
-            m.connect(TERM_COLS, TERM_ROWS)
+            m.connect(cols, rows)
         }
     }
 

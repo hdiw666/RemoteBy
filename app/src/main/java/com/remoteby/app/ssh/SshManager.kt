@@ -53,7 +53,7 @@ class SshManager(private val profile: ConnectionProfile) {
         onLog?.invoke(msg)
     }
 
-    fun connect(cols: Int, rows: Int) {
+    fun connect(cols: Int, rows: Int, timeoutSec: Int = 15, keepAliveSec: Int = 30) {
         _state.value = SshState.CONNECTING
         _message.value = L10n.pick("正在连接", "Connecting to") + " ${profile.host}:${profile.port}"
         log("connect: 开始 ${profile.username}@${profile.host}:${profile.port}")
@@ -97,7 +97,15 @@ class SshManager(private val profile: ConnectionProfile) {
             }
             s.setUserInfo(userInfo)
             if (profile.password.isNotBlank()) s.setPassword(profile.password)
-            s.connect(15_000)
+            // KeepAlive：定期发送 SSH 级心跳，避免 NAT/防火墙因空闲断开长连接。0=关闭。
+            val keep = keepAliveSec.coerceIn(0, 300)
+            if (keep > 0) {
+                s.serverAliveInterval = keep
+                s.serverAliveCountMax = 3
+            }
+            val timeoutMs = timeoutSec.coerceIn(5, 120) * 1000
+            log("connect: timeout=${timeoutSec}s keepAlive=${if (keep > 0) "${keep}s" else "off"}")
+            s.connect(timeoutMs)
             log("connect: session 已连接 isConnected=${s.isConnected}")
             jsch = j
             session = s

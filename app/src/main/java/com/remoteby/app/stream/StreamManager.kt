@@ -11,7 +11,10 @@ import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.nvstream.http.NvApp
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
+import com.limelight.nvstream.input.ControllerPacket
+import com.limelight.nvstream.input.MouseButtonPacket
 import com.limelight.nvstream.jni.MoonBridge
+import com.remoteby.app.data.GameKeyBinding
 import com.remoteby.app.util.AppLogger
 import com.remoteby.app.util.L10n
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +36,13 @@ class StreamManager(private val context: Context) {
         private const val TAG = "STREAM"
         private const val PREFS = "stream_hosts"
         private const val UNIQUE_ID = "0123456789ABCDEF"
+        private const val KEY_DOWN: Byte = 3
+        private const val KEY_UP: Byte = 4
+        // Moonlight evdev 扫描码：W/A/S/D
+        private const val KEY_W: Short = 17
+        private const val KEY_A: Short = 30
+        private const val KEY_S: Short = 31
+        private const val KEY_D: Short = 32
 
         @Volatile
         private var nativeLoaded = false
@@ -59,6 +69,14 @@ class StreamManager(private val context: Context) {
 
     @Volatile
     private var connection: NvConnection? = null
+
+    /** 虚拟手柄是否已注册（每个串流连接注册一次，供模拟摇杆使用）。 */
+    @Volatile
+    private var gamepadRegistered = false
+
+    /** PC 预设 WASD 摇杆当前按下的键码，避免每帧重复发送按下事件。 */
+    private val wasdHeld = mutableSetOf<Short>()
+    private val wasdLock = Any()
 
     /** 当前连接是否在进行中 */
     fun isConnected(): Boolean = connection != null
@@ -166,7 +184,9 @@ class StreamManager(private val context: Context) {
         quality: Quality,
         surfaceProvider: SimpleVideoRenderer.SurfaceProvider,
         listener: StreamListener,
-        scaleMode: String = "fit"
+        scaleMode: String = "fit",
+        maxFps: Int = 0,           // 帧率上限：0=跟随画质档位，否则取 min(画质帧率, 此值)
+        maxBitrateKbps: Int = 0    // 码率上限：0=跟随画质档位，否则取 min(画质码率, 此值)
     ) = withContext(Dispatchers.IO) {
         if (!ensureNative()) throw IllegalStateException(L10n.pick("native 核心库加载失败", "Failed to load native core library"))
         stopStreamInternal()
@@ -194,6 +214,7 @@ class StreamManager(private val context: Context) {
             }
             override fun connectionStarted() {
                 AppLogger.i(TAG, "connection started")
+                registerGamepad()
                 listener.onConnected()
             }
             override fun connectionTerminated(errorCode: Int) {
@@ -219,16 +240,22 @@ class StreamManager(private val context: Context) {
 
         MoonBridge.setupBridge(videoRenderer, audioRenderer, nvListener)
 
+        // 用户自定义上限只在低于画质档位时生效（取较小值）：既能给高性能设备拉满，
+        // 也能让低性能设备手动降帧/降码率换取流畅，不影响画质档位本身的选择。
+        val fps = if (maxFps in 15..240) minOf(quality.fps, maxFps) else quality.fps
+        val bitrate = if (maxBitrateKbps in 1000..100000) minOf(quality.bitrateKbps, maxBitrateKbps) else quality.bitrateKbps
+        AppLogger.i(TAG, "串流参数: ${quality.width}x${quality.height} fps=$fps bitrate=$bitrate (画质 ${quality.fps}fps/${quality.bitrateKbps}k)")
+
         val config = StreamConfiguration.Builder()
             .setResolution(quality.width, quality.height)
-            .setLaunchRefreshRate(quality.fps)
-            .setRefreshRate(quality.fps)
+            .setLaunchRefreshRate(fps)
+            .setRefreshRate(fps)
             .setApp(app)
-            .setBitrate(quality.bitrateKbps)
+            .setBitrate(bitrate)
             .setMaxPacketSize(1392)
             .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO)
             .setSupportedVideoFormats(MoonBridge.VIDEO_FORMAT_H264 or MoonBridge.VIDEO_FORMAT_H265)
-            .setClientRefreshRateX100((quality.fps * 100))
+            .setClientRefreshRateX100((fps * 100))
             .setAudioConfiguration(MoonBridge.AUDIO_CONFIGURATION_STEREO)
             .build()
 
@@ -256,7 +283,36 @@ class StreamManager(private val context: Context) {
             try { it.stop() } catch (_: Throwable) {}
         }
         connection = null
+        gamepadRegistered = false
+        synchronized(wasdLock) {
+            wasdHeld.forEach { sendKey(it, KEY_UP, 0) }
+            wasdHeld.clear()
+        }
         try { MoonBridge.cleanupBridge() } catch (_: Throwable) {}
+    }
+
+    /**
+     * 注册一个虚拟 Xbox 手柄，使宿主识别到 gamepad，模拟摇杆轴才有接收方。
+     * 支持全套标准按钮 + 模拟扳机；回调里在连接线程调用。
+     */
+    private fun registerGamepad() {
+        if (gamepadRegistered) return
+        try {
+            val flags = ControllerPacket.A_FLAG or ControllerPacket.B_FLAG or
+                ControllerPacket.X_FLAG or ControllerPacket.Y_FLAG or
+                ControllerPacket.UP_FLAG or ControllerPacket.DOWN_FLAG or
+                ControllerPacket.LEFT_FLAG or ControllerPacket.RIGHT_FLAG or
+                ControllerPacket.LB_FLAG or ControllerPacket.RB_FLAG or
+                ControllerPacket.PLAY_FLAG or ControllerPacket.BACK_FLAG or
+                ControllerPacket.LS_CLK_FLAG or ControllerPacket.RS_CLK_FLAG or
+                ControllerPacket.SPECIAL_BUTTON_FLAG
+            val caps = MoonBridge.LI_CCAP_ANALOG_TRIGGERS
+            val ret = MoonBridge.sendControllerArrivalEvent(0, 1, MoonBridge.LI_CTYPE_XBOX, flags, caps)
+            gamepadRegistered = ret == MoonBridge.DR_OK
+            AppLogger.i(TAG, "虚拟手柄注册 ret=$ret ok=$gamepadRegistered")
+        } catch (t: Throwable) {
+            AppLogger.w(TAG, "虚拟手柄注册失败: ${t.message}")
+        }
     }
 
     fun stopStream() {
@@ -284,5 +340,57 @@ class StreamManager(private val context: Context) {
     }
     fun sendKey(keyMap: Short, direction: Byte, modifier: Byte) {
         try { MoonBridge.sendKeyboardInput(keyMap, direction, modifier, 0) } catch (_: Throwable) {}
+    }
+
+    /**
+     * 发送模拟摇杆轴位置（参考 moonlight-qt 的 gamepad 轴映射）。
+     * @param stickIndex 0=左摇杆 LX/LY，1=右摇杆 RX/RY
+     * @param x 归一化横轴 -1..1（右为正）
+     * @param y 归一化纵轴 -1..1（上为正）
+     */
+    fun sendStick(stickIndex: Int, x: Float, y: Float) {
+        if (!gamepadRegistered) registerGamepad()
+        val vx = (x.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+        val vy = (-y.coerceIn(-1f, 1f) * 32767f).toInt().toShort() // 协议 Y 轴向上为正
+        try {
+            if (stickIndex == 1) {
+                MoonBridge.sendMultiControllerInput(0, 1, 0, 0, 0, 0, 0, vx, vy)
+            } else {
+                MoonBridge.sendMultiControllerInput(0, 1, 0, 0, 0, vx, vy, 0, 0)
+            }
+        } catch (t: Throwable) {
+            AppLogger.w(TAG, "发送摇杆轴失败: ${t.message}")
+        }
+    }
+
+    /**
+     * PC 预设摇杆：把摇杆方向转换为 WASD 按键数据，而不是虚拟手柄轴。
+     * 只在按键状态变化时发送按下/抬起，避免拖动过程中每帧重复发送。
+     */
+    fun sendWasdStick(x: Float, y: Float) {
+        val threshold = 0.35f
+        val wanted = mutableSetOf<Short>()
+        if (y > threshold) wanted.add(KEY_W)          // 上
+        if (y < -threshold) wanted.add(KEY_S)         // 下
+        if (x < -threshold) wanted.add(KEY_A)         // 左
+        if (x > threshold) wanted.add(KEY_D)          // 右
+        synchronized(wasdLock) {
+            (wasdHeld - wanted).forEach { sendKey(it, KEY_UP, 0) }
+            (wanted - wasdHeld).forEach { sendKey(it, KEY_DOWN, 0) }
+            wasdHeld.clear()
+            wasdHeld.addAll(wanted)
+        }
+    }
+
+    /** 发送一次自定义游戏键位（按下 + 抬起）。 */
+    fun sendGameKey(binding: GameKeyBinding) {
+        binding.mouseButton?.let { button ->
+            sendMouseButton(MouseButtonPacket.PRESS_EVENT, button)
+            sendMouseButton(MouseButtonPacket.RELEASE_EVENT, button)
+            return
+        }
+        if (binding.keyCode == 0.toShort()) return
+        sendKey(binding.keyCode, KEY_DOWN, binding.modifier)
+        sendKey(binding.keyCode, KEY_UP, binding.modifier)
     }
 }

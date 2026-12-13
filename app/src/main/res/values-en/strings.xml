@@ -133,7 +133,7 @@
     <string name="settings_view_scale_fill">Fill (crop to cover)</string>
     <string name="settings_view_scale_stretch">Stretch (distort to fill)</string>
     <string name="settings_view_scale_original">Original 1:1</string>
-    <string name="settings_view_scale_hint">Applies to VNC / RDP / streaming picture</string>
+    <string name="settings_view_scale_hint">Fit = show the whole frame without cropping; Fill = cover the screen with edge cropping; Stretch = fill the screen but may distort; Original = keep the remote resolution at 1:1. Applies to VNC / RDP / streaming picture</string>
     <string name="settings_keyboard_mode">VNC keyboard layout</string>
     <string name="settings_keyboard_simple">Compact</string>
     <string name="settings_keyboard_full">Full</string>

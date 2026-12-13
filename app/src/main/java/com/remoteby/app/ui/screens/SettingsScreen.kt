@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,8 +34,10 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
@@ -46,6 +49,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -72,6 +77,8 @@ import com.remoteby.app.BuildConfig
 import com.remoteby.app.R
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionRepository
+import com.remoteby.app.data.GameKeyPresets
+import com.remoteby.app.ui.components.Responsive
 import com.remoteby.app.ui.theme.ManualThemes
 import com.remoteby.app.ui.theme.TerminalFonts
 import com.remoteby.app.util.AppLogger
@@ -107,30 +114,50 @@ fun SettingsScreen(
         stringResource(R.string.settings_tab_rdp),
         stringResource(R.string.settings_tab_stream)
     )
+    // 快捷设置：从功能会话页进入（onHome==null 且 section 为具体功能）时，
+    // 只显示该功能的设置，隐藏其它功能子栏与通用/高级板块。
+    val lockedIndex = features.indexOf(initialSection).takeIf { it >= 0 && onHome == null }
+    val effectiveBoards = if (lockedIndex != null) listOf("features") else boards
+    val effectiveBoardLabels = if (lockedIndex != null) listOf(boardLabels[1]) else boardLabels
+    val effectiveFeatures = if (lockedIndex != null) listOf(initialSection) else features
+    val effectiveFeatureLabels = if (lockedIndex != null) listOf(featureLabels[lockedIndex]) else featureLabels
+
     // 导航传入的 section：功能名直接定位到「功能设置」板块对应子栏；否则定位到对应板块。
     val initialBoardIndex = when (initialSection) {
         "features" -> 1
         "advanced" -> 2
         in features -> 1
         else -> 0
-    }
+    }.let { if (lockedIndex != null) 0 else it }
     val initialFeatureIndex = features.indexOf(initialSection).takeIf { it >= 0 } ?: 0
     // 顶层板块 Pager：左右拖动切换；TabRow 点击跳转。beyondBoundsPageCount 预建相邻页提升手感。
-    val boardPager = rememberPagerState(initialPage = initialBoardIndex, pageCount = { boards.size })
+    val boardPager = rememberPagerState(initialPage = initialBoardIndex, pageCount = { effectiveBoards.size })
     // 功能设置板块内的二级 Pager：左右拖动先切子栏，拖到两端再由父 Pager 切板块。
-    val featurePager = rememberPagerState(initialPage = initialFeatureIndex, pageCount = { features.size })
+    val featurePager = rememberPagerState(initialPage = if (lockedIndex != null) 0 else initialFeatureIndex, pageCount = { effectiveFeatures.size })
     val boardIndex = boardPager.currentPage
     val featureIndex = featurePager.currentPage
     val selectedBoard = boards.getOrNull(boardIndex) ?: "general"
     val selectedFeature = features.getOrNull(featureIndex) ?: "ssh"
 
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showStyleDialog by remember { mutableStateOf(false) }
     var showManualColorDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showScaleDialog by remember { mutableStateOf(false) }
     var showWidthDialog by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
+    var showSplitRatioDialog by remember { mutableStateOf(false) }
+    var showSshTimeoutDialog by remember { mutableStateOf(false) }
+    var showSshKeepAliveDialog by remember { mutableStateOf(false) }
     var showViewScaleDialog by remember { mutableStateOf(false) }
+    var showVncInputModeDialog by remember { mutableStateOf(false) }
+    var showVncPointerSpeedDialog by remember { mutableStateOf(false) }
+    var showRdpInputModeDialog by remember { mutableStateOf(false) }
+    var showRdpPointerSpeedDialog by remember { mutableStateOf(false) }
+    var showStreamQualityDialog by remember { mutableStateOf(false) }
+    var showStreamFpsDialog by remember { mutableStateOf(false) }
+    var showStreamBitrateDialog by remember { mutableStateOf(false) }
+    var showGameKeysDialog by remember { mutableStateOf(false) }
     var showKeyboardDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -157,49 +184,85 @@ fun SettingsScreen(
     // 每次重组读取当前语言（语言切换会触发 Activity 重建）
     val currentLanguage = LocaleManager.getLanguage(context)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                // 从主菜单进入时不显示返回箭头（用底部导航切换页面）
-                navigationIcon = {
-                    if (onHome == null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                        }
-                    }
-                }
-            )
-        },
-        // 从主菜单进入时显示底部页面切换按钮
-        bottomBar = {
-            if (onHome != null) {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = onHome,
-                        icon = { Icon(Icons.Default.Link, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_connections)) }
-                    )
-                    NavigationBarItem(
-                        selected = true,
-                        onClick = {},
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_settings)) }
+    val wide = Responsive.isWideScreen()
+    // 宽屏且从主菜单进入时，页面切换用左侧常驻 rail；否则沿用底部导航/返回箭头
+    val showRail = wide && onHome != null
+    Row(modifier = Modifier.fillMaxSize()) {
+        if (showRail) {
+            NavigationRail(
+                header = {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(vertical = 12.dp).size(28.dp)
                     )
                 }
+            ) {
+                NavigationRailItem(
+                    selected = false,
+                    onClick = onHome!!,
+                    icon = { Icon(Icons.Default.Link, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_connections)) }
+                )
+                NavigationRailItem(
+                    selected = true,
+                    onClick = {},
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_settings)) }
+                )
             }
         }
-    ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.settings_title)) },
+                    navigationIcon = {
+                        if (onHome == null) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                            }
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                if (onHome != null && !wide) {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = onHome,
+                            icon = { Icon(Icons.Default.Link, contentDescription = null) },
+                            label = { Text(stringResource(R.string.nav_connections)) }
+                        )
+                        NavigationBarItem(
+                            selected = true,
+                            onClick = {},
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text(stringResource(R.string.nav_settings)) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .widthIn(max = 840.dp)
+        ) {
             // 顶层板块标签：点击跳转；左右拖动由下方 HorizontalPager 处理。
-            TabRow(selectedTabIndex = boardIndex) {
-                boards.forEachIndexed { index, key ->
-                    Tab(
-                        selected = boardIndex == index,
-                        onClick = { scope.launch { boardPager.animateScrollToPage(index) } },
-                        text = { Text(boardLabels[index]) }
-                    )
+            // 快捷设置（从功能会话进入）只保留当前功能，去掉无意义的单标签页。
+            if (lockedIndex == null) {
+                TabRow(selectedTabIndex = boardIndex) {
+                    effectiveBoards.forEachIndexed { index, key ->
+                        Tab(
+                            selected = boardIndex == index,
+                            onClick = { scope.launch { boardPager.animateScrollToPage(index) } },
+                            text = { Text(effectiveBoardLabels[index]) }
+                        )
+                    }
                 }
             }
             // 板块 Pager：与连接页一样可左右拖动切换。
@@ -216,7 +279,8 @@ fun SettingsScreen(
                     )
                 )
             ) { boardPage ->
-                when (boardPage) {
+                // 锁定模式下 effectiveBoards 只有一项，映射回原始板块索引复用同一套渲染代码。
+                when (boards.indexOf(effectiveBoards.getOrNull(boardPage)).let { if (it >= 0) it else boardPage }) {
                     // ===== 通用板块：外观 + 语言 =====
                     0 -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         item { SectionLabel(stringResource(R.string.settings_section_appearance)) }
@@ -230,24 +294,35 @@ fun SettingsScreen(
                         }
                         item {
                             ListItem(
-                                headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
-                                supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
+                                headlineContent = { Text("界面风格") },
+                                supportingContent = { Text(themeStyleLabel(settings.themeStyle)) },
                                 leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = settings.dynamicColor,
-                                        onCheckedChange = { scope.launch { repository.setDynamicColor(it) } }
-                                    )
-                                }
+                                modifier = Modifier.clickable { showStyleDialog = true }
                             )
                         }
-                        item {
-                            ListItem(
-                                headlineContent = { Text(stringResource(R.string.settings_manual_color)) },
-                                supportingContent = { Text(manualThemeLabel(settings.manualTheme)) },
-                                leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
-                                modifier = Modifier.clickable { showManualColorDialog = true }
-                            )
+                        // 动态取色/手动配色仅 MD3 风格下有自适应意义；流畅/经典为固定配色
+                        if (settings.themeStyle == com.remoteby.app.ui.theme.ThemeStyles.MD3) {
+                            item {
+                                ListItem(
+                                    headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
+                                    supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
+                                    leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
+                                    trailingContent = {
+                                        Switch(
+                                            checked = settings.dynamicColor,
+                                            onCheckedChange = { scope.launch { repository.setDynamicColor(it) } }
+                                        )
+                                    }
+                                )
+                            }
+                            item {
+                                ListItem(
+                                    headlineContent = { Text(stringResource(R.string.settings_manual_color)) },
+                                    supportingContent = { Text(manualThemeLabel(settings.manualTheme)) },
+                                    leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
+                                    modifier = Modifier.clickable { showManualColorDialog = true }
+                                )
+                            }
                         }
                         item { SectionLabel(stringResource(R.string.settings_section_general)) }
                         item {
@@ -262,13 +337,16 @@ fun SettingsScreen(
 
                     // ===== 功能设置板块：二级标签 + 二级 Pager =====
                     1 -> Column(modifier = Modifier.fillMaxSize()) {
-                        TabRow(selectedTabIndex = featureIndex) {
-                            features.forEachIndexed { index, key ->
-                                Tab(
-                                    selected = featureIndex == index,
-                                    onClick = { scope.launch { featurePager.animateScrollToPage(index) } },
-                                    text = { Text(featureLabels[index]) }
-                                )
+                        // 快捷设置只显示当前功能，隐藏单标签页，把空间留给设置项。
+                        if (lockedIndex == null) {
+                            TabRow(selectedTabIndex = featureIndex) {
+                                effectiveFeatures.forEachIndexed { index, key ->
+                                    Tab(
+                                        selected = featureIndex == index,
+                                        onClick = { scope.launch { featurePager.animateScrollToPage(index) } },
+                                        text = { Text(effectiveFeatureLabels[index]) }
+                                    )
+                                }
                             }
                         }
                         // 二级功能 Pager：先左右划切子栏，划到最左/最右端再继续划会切换上层板块。
@@ -285,7 +363,8 @@ fun SettingsScreen(
                                 )
                             )
                         ) { featurePage ->
-                            when (featurePage) {
+                            // 锁定模式下 effectiveFeatures 只有一项，映射回原始功能索引复用渲染代码。
+                            when (features.indexOf(effectiveFeatures.getOrNull(featurePage)).let { if (it >= 0) it else featurePage }) {
                                 // SSH 栏
                                 0 -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                                     item { SectionLabel(stringResource(R.string.settings_section_terminal)) }
@@ -323,16 +402,43 @@ fun SettingsScreen(
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text(stringResource(R.string.settings_ssh_debug_log)) },
-                                            supportingContent = { Text(stringResource(R.string.settings_ssh_debug_log_desc)) },
-                                            leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
-                                            trailingContent = {
-                                                Switch(
-                                                    checked = settings.sshDebugLog,
-                                                    onCheckedChange = { scope.launch { repository.setSshDebugLog(it) } }
-                                                )
-                                            }
+                                            headlineContent = { Text("分屏比例") },
+                                            supportingContent = { Text("${(settings.sshSplitRatio * 100).toInt()}% · 拖动分隔条也可调整") },
+                                            leadingContent = { Icon(Icons.Default.Link, contentDescription = null) },
+                                            modifier = Modifier.clickable { showSplitRatioDialog = true }
                                         )
+                                    }
+                                    item { SectionLabel("高级") }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("连接超时") },
+                                            supportingContent = { Text("${settings.sshTimeoutSec} 秒 · 超时未连上则放弃") },
+                                            leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
+                                            modifier = Modifier.clickable { showSshTimeoutDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("KeepAlive 心跳") },
+                                            supportingContent = { Text(if (settings.sshKeepAliveSec == 0) "关闭" else "${settings.sshKeepAliveSec} 秒 · 防止空闲断连") },
+                                            leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
+                                            modifier = Modifier.clickable { showSshKeepAliveDialog = true }
+                                        )
+                                    }
+                                    if (settings.developerMode) {
+                                        item {
+                                            ListItem(
+                                                headlineContent = { Text(stringResource(R.string.settings_ssh_debug_log)) },
+                                                supportingContent = { Text(stringResource(R.string.settings_ssh_debug_log_desc)) },
+                                                leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
+                                                trailingContent = {
+                                                    Switch(
+                                                        checked = settings.sshDebugLog,
+                                                        onCheckedChange = { scope.launch { repository.setSshDebugLog(it) } }
+                                                    )
+                                                }
+                                            )
+                                        }
                                     }
                                 }
 
@@ -363,6 +469,51 @@ fun SettingsScreen(
                                             modifier = Modifier.clickable { showQualityDialog = true }
                                         )
                                     }
+                                    item { SectionLabel("高级") }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("输入模式") },
+                                            supportingContent = { Text(vncInputModeLabel(settings.vncInputMode)) },
+                                            leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
+                                            modifier = Modifier.clickable { showVncInputModeDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("指针速度") },
+                                            supportingContent = { Text("${settings.vncPointerSpeed}%") },
+                                            leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
+                                            modifier = Modifier.clickable { showVncPointerSpeedDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("始终显示本地光标") },
+                                            supportingContent = { Text("默认仅在弹出触摸板时显示；开启后所有模式都显示指针") },
+                                            leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
+                                            trailingContent = {
+                                                Switch(
+                                                    checked = settings.vncLocalCursor,
+                                                    onCheckedChange = { scope.launch { repository.setVncLocalCursor(it) } }
+                                                )
+                                            }
+                                        )
+                                    }
+                                    if (settings.developerMode) {
+                                        item {
+                                            ListItem(
+                                                headlineContent = { Text("VNC 日志显示") },
+                                                supportingContent = { Text("在会话画面上显示连接与输入日志浮层") },
+                                                leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
+                                                trailingContent = {
+                                                    Switch(
+                                                        checked = settings.vncDebugLog,
+                                                        onCheckedChange = { scope.launch { repository.setVncDebugLog(it) } }
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
 
                                 // RDP 栏
@@ -376,11 +527,118 @@ fun SettingsScreen(
                                             modifier = Modifier.clickable { showViewScaleDialog = true }
                                         )
                                     }
+                                    item { SectionLabel("高级") }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("输入模式") },
+                                            supportingContent = { Text(rdpInputModeLabel(settings.rdpInputMode)) },
+                                            leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
+                                            modifier = Modifier.clickable { showRdpInputModeDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("指针速度") },
+                                            supportingContent = { Text("${settings.rdpPointerSpeed}%") },
+                                            leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
+                                            modifier = Modifier.clickable { showRdpPointerSpeedDialog = true }
+                                        )
+                                    }
+                                    if (settings.developerMode) {
+                                        item {
+                                            ListItem(
+                                                headlineContent = { Text("RDP 日志显示") },
+                                                supportingContent = { Text("在会话画面上显示连接与输入日志浮层") },
+                                                leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
+                                                trailingContent = {
+                                                    Switch(
+                                                        checked = settings.rdpDebugLog,
+                                                        onCheckedChange = { scope.launch { repository.setRdpDebugLog(it) } }
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
 
                                 // 串流栏
                                 else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                                     item { SectionLabel(stringResource(R.string.section_stream)) }
+                                    item {
+                                        val keyConfig = GameKeyPresets.parse(settings.gameKeyConfigJson)
+                                        ListItem(
+                                            headlineContent = { Text("自定义游戏键位") },
+                                            supportingContent = { Text("${GameKeyPresets.label(keyConfig.presetId)} · 可自定义与预览") },
+                                            leadingContent = { Icon(Icons.Default.SportsEsports, contentDescription = null) },
+                                            modifier = Modifier.clickable { showGameKeysDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("串流显示键位") },
+                                            supportingContent = { Text("在悬浮球中可随时显示或隐藏") },
+                                            leadingContent = { Icon(Icons.Default.SportsEsports, contentDescription = null) },
+                                            trailingContent = {
+                                                Switch(
+                                                    checked = settings.gameKeysVisible,
+                                                    onCheckedChange = { scope.launch { repository.setGameKeysVisible(it) } }
+                                                )
+                                            }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("串流悬浮球") },
+                                            supportingContent = { Text("收起功能键，提供键位显隐与断开串流") },
+                                            leadingContent = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                            trailingContent = {
+                                                Switch(
+                                                    checked = settings.streamFloatingBall,
+                                                    onCheckedChange = { scope.launch { repository.setStreamFloatingBall(it) } }
+                                                )
+                                            }
+                                        )
+                                    }
+                                    item { SectionLabel("高级") }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("默认画质") },
+                                            supportingContent = { Text(streamQualityLabel(settings.streamQuality)) },
+                                            leadingContent = { Icon(Icons.Default.Image, contentDescription = null) },
+                                            modifier = Modifier.clickable { showStreamQualityDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("帧率上限") },
+                                            supportingContent = { Text(if (settings.streamFps == 0) "跟随画质档位" else "${settings.streamFps} FPS · 不超过画质档位") },
+                                            leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
+                                            modifier = Modifier.clickable { showStreamFpsDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text("码率上限") },
+                                            supportingContent = { Text(if (settings.streamBitrateKbps == 0) "跟随画质档位" else "${settings.streamBitrateKbps} Kbps · 不超过画质档位") },
+                                            leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
+                                            modifier = Modifier.clickable { showStreamBitrateDialog = true }
+                                        )
+                                    }
+                                    if (settings.developerMode) {
+                                        item {
+                                            ListItem(
+                                                headlineContent = { Text("串流日志显示") },
+                                                supportingContent = { Text("在串流画面上显示连接与键位日志浮层") },
+                                                leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
+                                                trailingContent = {
+                                                    Switch(
+                                                        checked = settings.streamDebugLog,
+                                                        onCheckedChange = { scope.launch { repository.setStreamDebugLog(it) } }
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
                                     item {
                                         ListItem(
                                             headlineContent = { Text(stringResource(R.string.settings_view_scale)) },
@@ -396,37 +654,60 @@ fun SettingsScreen(
 
                     // ===== 高级板块：日志 + 关于/更新/开源 =====
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        item { SectionLabel(stringResource(R.string.log_section)) }
                         item {
                             ListItem(
-                                headlineContent = { Text(stringResource(R.string.log_view)) },
-                                supportingContent = { Text(stringResource(R.string.log_view_desc)) },
-                                leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
-                                modifier = Modifier.clickable { showLogDialog = true }
-                            )
-                        }
-                        item {
-                            ListItem(
-                                headlineContent = { Text(stringResource(R.string.log_export)) },
-                                supportingContent = { Text(stringResource(R.string.log_export_desc)) },
-                                leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
-                                modifier = Modifier.clickable {
-                                    val intent = AppLogger.buildShareIntent(context)
-                                    if (intent != null) {
-                                        context.startActivity(Intent.createChooser(intent, context.getString(R.string.log_export)))
-                                    } else {
-                                        android.widget.Toast.makeText(context, context.getString(R.string.log_no_logs), android.widget.Toast.LENGTH_SHORT).show()
-                                    }
+                                headlineContent = { Text("开发者模式") },
+                                supportingContent = { Text("开启后显示日志入口与高级诊断选项") },
+                                leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = settings.developerMode,
+                                        onCheckedChange = { scope.launch { repository.setDeveloperMode(it) } }
+                                    )
                                 }
                             )
                         }
-                        item {
-                            ListItem(
-                                headlineContent = { Text(stringResource(R.string.log_clear)) },
-                                supportingContent = { Text(stringResource(R.string.log_clear_desc)) },
-                                leadingContent = { Icon(Icons.Default.Delete, contentDescription = null) },
-                                modifier = Modifier.clickable { showClearLogConfirm = true }
-                            )
+                        if (settings.developerMode) {
+                            item { SectionLabel(stringResource(R.string.log_section)) }
+                            item {
+                                ListItem(
+                                    headlineContent = { Text(stringResource(R.string.log_view)) },
+                                    supportingContent = { Text(stringResource(R.string.log_view_desc)) },
+                                    leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
+                                    modifier = Modifier.clickable { showLogDialog = true }
+                                )
+                            }
+                            item {
+                                ListItem(
+                                    headlineContent = { Text(stringResource(R.string.log_export)) },
+                                    supportingContent = { Text(stringResource(R.string.log_export_desc)) },
+                                    leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
+                                    modifier = Modifier.clickable {
+                                        val intent = AppLogger.buildShareIntent(context)
+                                        if (intent != null) {
+                                            context.startActivity(Intent.createChooser(intent, context.getString(R.string.log_export)))
+                                        } else {
+                                            android.widget.Toast.makeText(context, context.getString(R.string.log_no_logs), android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                            }
+                            item {
+                                ListItem(
+                                    headlineContent = { Text(stringResource(R.string.log_clear)) },
+                                    supportingContent = { Text(stringResource(R.string.log_clear_desc)) },
+                                    leadingContent = { Icon(Icons.Default.Delete, contentDescription = null) },
+                                    modifier = Modifier.clickable { showClearLogConfirm = true }
+                                )
+                            }
+                        } else {
+                            item {
+                                ListItem(
+                                    headlineContent = { Text("日志入口已隐藏") },
+                                    supportingContent = { Text("开启开发者模式后可查看、导出与清空日志") },
+                                    leadingContent = { Icon(Icons.Default.Article, contentDescription = null) }
+                                )
+                            }
                         }
                         item { SectionLabel(stringResource(R.string.settings_section_about)) }
                         item {
@@ -493,7 +774,8 @@ fun SettingsScreen(
                 }
             }
         }
-    }
+        } // Scaffold content
+    } // Row
 
     if (showThemeDialog) {
         SingleChoiceDialog(
@@ -504,6 +786,21 @@ fun SettingsScreen(
             selected = settings.darkMode,
             onSelect = { scope.launch { repository.setDarkMode(it) } },
             onDismiss = { showThemeDialog = false }
+        )
+    }
+
+    if (showStyleDialog) {
+        SingleChoiceDialog(
+            title = "界面风格",
+            options = listOf(
+                com.remoteby.app.ui.theme.ThemeStyles.MD3 to "Material 3 · 标准圆角与自动取色",
+                com.remoteby.app.ui.theme.ThemeStyles.FLUID to "流畅 · 高对比紧凑，界面更利落",
+                com.remoteby.app.ui.theme.ThemeStyles.CLASSIC to "经典安卓 · 低版本(Holo)风格"
+            ),
+            selected = settings.themeStyle,
+            onSelect = { scope.launch { repository.setThemeStyle(it) } },
+            onDismiss = { showStyleDialog = false },
+            footer = "切换后立即生效；经典与流畅主题使用固定配色，不随动态取色变化"
         )
     }
 
@@ -572,6 +869,130 @@ fun SettingsScreen(
         )
     }
 
+    if (showSplitRatioDialog) {
+        SliderDialog(
+            title = "分屏比例",
+            hint = "左侧/上侧窗格占主轴的比例，也可以在会话页拖动分隔条",
+            value = settings.sshSplitRatio,
+            valueRange = 0.2f..0.8f,
+            valueLabel = { "${(it * 100).toInt()}%" },
+            onValueChange = { scope.launch { repository.setSshSplitRatio(it) } },
+            onDismiss = { showSplitRatioDialog = false }
+        )
+    }
+
+    if (showSshTimeoutDialog) {
+        SingleChoiceDialog(
+            title = "连接超时",
+            options = listOf(10, 15, 30, 60).map { it to "$it 秒" },
+            selected = settings.sshTimeoutSec,
+            onSelect = { scope.launch { repository.setSshTimeout(it) } },
+            onDismiss = { showSshTimeoutDialog = false }
+        )
+    }
+
+    if (showSshKeepAliveDialog) {
+        SingleChoiceDialog(
+            title = "KeepAlive 心跳",
+            options = listOf(0, 15, 30, 60, 120).map { it to if (it == 0) "关闭" else "$it 秒" },
+            selected = settings.sshKeepAliveSec,
+            onSelect = { scope.launch { repository.setSshKeepAlive(it) } },
+            onDismiss = { showSshKeepAliveDialog = false },
+            footer = "定期发送心跳包，避免长时间空闲被路由器/NAT 断连"
+        )
+    }
+
+    if (showVncInputModeDialog) {
+        SingleChoiceDialog(
+            title = "VNC 输入模式",
+            options = listOf(
+                "mouse" to "鼠标（点哪按哪）",
+                "touchpad" to "画板滑动（画面即触摸板）",
+                "click" to "点击（只查看，指针由触摸板控制）"
+            ),
+            selected = settings.vncInputMode,
+            onSelect = { scope.launch { repository.setVncInputMode(it) } },
+            onDismiss = { showVncInputModeDialog = false }
+        )
+    }
+
+    if (showVncPointerSpeedDialog) {
+        SliderDialog(
+            title = "VNC 指针速度",
+            hint = "画板滑动与触摸板的相对指针灵敏度",
+            value = settings.vncPointerSpeed.toFloat(),
+            valueRange = 25f..250f,
+            valueLabel = { "${it.toInt()}%" },
+            onValueChange = { scope.launch { repository.setVncPointerSpeed(it.toInt()) } },
+            onDismiss = { showVncPointerSpeedDialog = false }
+        )
+    }
+
+    if (showRdpInputModeDialog) {
+        SingleChoiceDialog(
+            title = "RDP 输入模式",
+            options = listOf(
+                "absolute" to "点按（点哪按哪）",
+                "relative" to "画板滑动（画面即触摸板）"
+            ),
+            selected = settings.rdpInputMode,
+            onSelect = { scope.launch { repository.setRdpInputMode(it) } },
+            onDismiss = { showRdpInputModeDialog = false }
+        )
+    }
+
+    if (showRdpPointerSpeedDialog) {
+        SliderDialog(
+            title = "RDP 指针速度",
+            hint = "画板滑动模式的相对指针灵敏度",
+            value = settings.rdpPointerSpeed.toFloat(),
+            valueRange = 25f..250f,
+            valueLabel = { "${it.toInt()}%" },
+            onValueChange = { scope.launch { repository.setRdpPointerSpeed(it.toInt()) } },
+            onDismiss = { showRdpPointerSpeedDialog = false }
+        )
+    }
+
+    if (showStreamQualityDialog) {
+        SingleChoiceDialog(
+            title = "串流默认画质",
+            options = listOf(
+                0 to "低（720P/30）",
+                1 to "中（1080P/60）",
+                2 to "高（1080P/60 高码率）"
+            ),
+            selected = settings.streamQuality,
+            onSelect = { scope.launch { repository.setStreamQuality(it) } },
+            onDismiss = { showStreamQualityDialog = false }
+        )
+    }
+
+    if (showStreamFpsDialog) {
+        SingleChoiceDialog(
+            title = "串流帧率上限",
+            options = listOf(0, 30, 60, 90, 120).map { fps ->
+                fps to if (fps == 0) "跟随画质档位" else "$fps FPS"
+            },
+            selected = settings.streamFps,
+            onSelect = { scope.launch { repository.setStreamFps(it) } },
+            onDismiss = { showStreamFpsDialog = false },
+            footer = "只在低于所选画质档位时生效；降低帧率可显著减少发热、提升流畅度"
+        )
+    }
+
+    if (showStreamBitrateDialog) {
+        SingleChoiceDialog(
+            title = "串流码率上限",
+            options = listOf(0, 2000, 4000, 8000, 15000, 30000).map { kbps ->
+                kbps to if (kbps == 0) "跟随画质档位" else "$kbps Kbps"
+            },
+            selected = settings.streamBitrateKbps,
+            onSelect = { scope.launch { repository.setStreamBitrate(it) } },
+            onDismiss = { showStreamBitrateDialog = false },
+            footer = "只在低于所选画质档位时生效；网络较差时降低码率可减少卡顿"
+        )
+    }
+
     if (showViewScaleDialog) {
         SingleChoiceDialog(
             title = stringResource(R.string.settings_view_scale),
@@ -585,6 +1006,19 @@ fun SettingsScreen(
             onSelect = { scope.launch { repository.setViewScaleMode(it) } },
             onDismiss = { showViewScaleDialog = false },
             footer = stringResource(R.string.settings_view_scale_hint)
+        )
+    }
+
+    if (showGameKeysDialog) {
+        GameKeyConfigDialog(
+            initial = GameKeyPresets.parse(settings.gameKeyConfigJson),
+            onSave = { config ->
+                scope.launch {
+                    repository.setGameKeyConfig(config)
+                    showGameKeysDialog = false
+                }
+            },
+            onDismiss = { showGameKeysDialog = false }
         )
     }
 
@@ -879,6 +1313,13 @@ private fun darkModeLabel(value: Boolean?): String = when (value) {
 }
 
 @Composable
+private fun themeStyleLabel(style: String): String = when (style) {
+    com.remoteby.app.ui.theme.ThemeStyles.FLUID -> "流畅 · 高对比紧凑"
+    com.remoteby.app.ui.theme.ThemeStyles.CLASSIC -> "经典安卓 · 低版本风格"
+    else -> "Material 3 · 标准"
+}
+
+@Composable
 private fun terminalScaleLabel(percent: Int): String =
     if (percent == 100) stringResource(R.string.settings_scale_100) else "$percent%"
 
@@ -887,6 +1328,23 @@ private fun sshSplitModeLabel(mode: String): String = when (mode) {
     "vertical" -> stringResource(R.string.settings_ssh_split_vertical)
     "horizontal" -> stringResource(R.string.settings_ssh_split_horizontal)
     else -> stringResource(R.string.settings_ssh_split_none)
+}
+
+private fun vncInputModeLabel(mode: String): String = when (mode) {
+    "touchpad" -> "画板滑动（画面即触摸板）"
+    "click" -> "点击（指针由触摸板控制）"
+    else -> "鼠标（点哪按哪）"
+}
+
+private fun rdpInputModeLabel(mode: String): String = when (mode) {
+    "relative" -> "画板滑动（画面即触摸板）"
+    else -> "点按（点哪按哪）"
+}
+
+private fun streamQualityLabel(value: Int): String = when (value) {
+    0 -> "低（720P/30）"
+    2 -> "高（1080P/60 高码率）"
+    else -> "中（1080P/60）"
 }
 
 @Composable

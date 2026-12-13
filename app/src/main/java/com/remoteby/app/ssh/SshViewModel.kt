@@ -86,7 +86,13 @@ class SshViewModel : ViewModel() {
     /**
      * @param cols PTY 列数；与 [emulator] 网格、渲染字号三者使用同一值，是保证比例不折叠的关键。
      */
-    fun connect(profile: ConnectionProfile, cols: Int = TERM_COLS, rows: Int = TERM_ROWS) {
+    fun connect(
+        profile: ConnectionProfile,
+        cols: Int = TERM_COLS,
+        rows: Int = TERM_ROWS,
+        timeoutSec: Int = 15,
+        keepAliveSec: Int = 30
+    ) {
         disconnect()
         synchronized(emulatorLock) {
             _termCols.value = cols
@@ -117,7 +123,7 @@ class SshViewModel : ViewModel() {
         // 关键修复：JSch 的 connect() 是阻塞网络 I/O，必须放在 IO 线程，
         // 否则运行在 Dispatchers.Main 会抛 NetworkOnMainThreadException 导致连接失败。
         viewModelScope.launch(Dispatchers.IO) {
-            m.connect(cols, rows)
+            m.connect(cols, rows, timeoutSec, keepAliveSec)
         }
     }
 

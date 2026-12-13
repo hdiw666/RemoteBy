@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -42,6 +47,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -69,6 +76,7 @@ import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.data.ConnectionType
 import com.remoteby.app.vnc.VncDiscovery
+import com.remoteby.app.ui.components.Responsive
 import com.remoteby.app.ui.theme.SshTeal
 import com.remoteby.app.ui.theme.VncBlue
 import kotlinx.coroutines.launch
@@ -106,34 +114,27 @@ fun HomeScreen(
     val rdpList = connections.filter { it.type == ConnectionType.RDP }
     val streamList = connections.filter { it.type == ConnectionType.STREAM }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "RemoteBy",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+    val wide = Responsive.isWideScreen()
+    Row(modifier = Modifier.fillMaxSize()) {
+        // 平板 / 大屏横屏：底部导航改为左侧常驻 rail，横向空间留给连接卡片
+        if (wide) {
+            NavigationRail(
+                header = {
+                    Icon(
+                        Icons.Default.Link,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(vertical = 12.dp).size(28.dp)
                     )
-                },
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { editing = null; showEditor = true },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.action_add)) }
-            )
-        },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
+                }
+            ) {
+                NavigationRailItem(
                     selected = true,
                     onClick = {},
                     icon = { Icon(Icons.Default.Link, contentDescription = null) },
                     label = { Text(stringResource(R.string.nav_connections)) }
                 )
-                NavigationBarItem(
+                NavigationRailItem(
                     selected = false,
                     onClick = onSettings,
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
@@ -141,7 +142,45 @@ fun HomeScreen(
                 )
             }
         }
-    ) { padding ->
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            "RemoteBy",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                )
+            },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = { editing = null; showEditor = true },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.action_add)) }
+                )
+            },
+            bottomBar = {
+                if (!wide) {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = true,
+                            onClick = {},
+                            icon = { Icon(Icons.Default.Link, contentDescription = null) },
+                            label = { Text(stringResource(R.string.nav_connections)) }
+                        )
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = onSettings,
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text(stringResource(R.string.nav_settings)) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -179,6 +218,39 @@ fun HomeScreen(
                     )
                 )
             ) { page ->
+                if (wide) {
+                    // 平板 / 大屏横屏：自适应网格，卡片多列铺开，标题与发现卡跨满整行
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 320.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        gridItems(
+                            page = page, discoveryRunning = discovering, discovered = discovered,
+                            vncList = vncList, sshList = sshList, rdpList = rdpList, streamList = streamList,
+                            onToggleDiscovery = { if (discovering) VncDiscovery.stop() else VncDiscovery.start(context) },
+                            onAddDiscovered = { srv ->
+                                val existing = vncList.find { it.host == srv.host && it.port == srv.port }
+                                if (existing != null) {
+                                    onOpenVnc(existing.id)
+                                } else {
+                                    val id = java.util.UUID.randomUUID().toString()
+                                    scope.launch {
+                                        repository.save(
+                                            ConnectionProfile.vnc(name = srv.name, host = srv.host, port = srv.port).copy(id = id)
+                                        )
+                                        onOpenVnc(id)
+                                    }
+                                }
+                            },
+                            onOpenVnc = onOpenVnc, onOpenSsh = onOpenSsh, onOpenRdp = onOpenRdp, onOpenStream = onOpenStream,
+                            onEdit = { editing = it; showEditor = true },
+                            onDelete = { scope.launch { repository.delete(it.id) } }
+                        )
+                    }
+                } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
@@ -257,9 +329,11 @@ fun HomeScreen(
                         }
                     }
                 }
+                } // else 窄屏 LazyColumn
             }
         }
-    }
+        } // Scaffold content
+    } // Row
 
     if (showEditor) {
         ConnectionEditorDialog(
@@ -273,6 +347,62 @@ fun HomeScreen(
                 }
             }
         )
+    }
+}
+
+/** 宽屏网格布局用的条目集合：标题/发现卡跨满整行，连接卡片按自适应列排布。 */
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.gridItems(
+    page: Int,
+    discoveryRunning: Boolean,
+    discovered: List<VncDiscovery.DiscoveredServer>,
+    vncList: List<ConnectionProfile>,
+    sshList: List<ConnectionProfile>,
+    rdpList: List<ConnectionProfile>,
+    streamList: List<ConnectionProfile>,
+    onToggleDiscovery: () -> Unit,
+    onAddDiscovered: (VncDiscovery.DiscoveredServer) -> Unit,
+    onOpenVnc: (String) -> Unit,
+    onOpenSsh: (String) -> Unit,
+    onOpenRdp: (String) -> Unit,
+    onOpenStream: (String) -> Unit,
+    onEdit: (ConnectionProfile) -> Unit,
+    onDelete: (ConnectionProfile) -> Unit
+) {
+    if (page == 0 || page == 1) item(span = { GridItemSpan(maxLineSpan) }) {
+        DiscoveryCard(
+            running = discoveryRunning,
+            servers = discovered,
+            onToggle = onToggleDiscovery,
+            onAdd = onAddDiscovered
+        )
+    }
+    if (page == 0 || page == 1) {
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(stringResource(R.string.section_vnc), Icons.Default.Computer, VncBlue) }
+        if (vncList.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(stringResource(R.string.vnc_list_empty)) }
+        items(vncList, key = { it.id }) { profile ->
+            ConnectionCard(profile, { onOpenVnc(profile.id) }, { onEdit(profile) }, { onDelete(profile) })
+        }
+    }
+    if (page == 0 || page == 2) {
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(stringResource(R.string.section_ssh), Icons.Default.Terminal, SshTeal) }
+        if (sshList.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(stringResource(R.string.ssh_list_empty)) }
+        items(sshList, key = { it.id }) { profile ->
+            ConnectionCard(profile, { onOpenSsh(profile.id) }, { onEdit(profile) }, { onDelete(profile) })
+        }
+    }
+    if (page == 0 || page == 3) {
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(stringResource(R.string.section_rdp), Icons.Default.DesktopWindows, androidx.compose.ui.graphics.Color(0xFF7B1FA2)) }
+        if (rdpList.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(stringResource(R.string.rdp_list_empty)) }
+        items(rdpList, key = { it.id }) { profile ->
+            ConnectionCard(profile, { onOpenRdp(profile.id) }, { onEdit(profile) }, { onDelete(profile) })
+        }
+    }
+    if (page == 0 || page == 4) {
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(stringResource(R.string.section_stream), Icons.Default.PlayArrow, androidx.compose.ui.graphics.Color(0xFFEF6C00)) }
+        if (streamList.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(stringResource(R.string.stream_list_empty)) }
+        items(streamList, key = { it.id }) { profile ->
+            ConnectionCard(profile, { onOpenStream(profile.id) }, { onEdit(profile) }, { onDelete(profile) })
+        }
     }
 }
 

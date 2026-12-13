@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
             RemoteByTheme(
                 darkTheme = darkTheme,
                 dynamicColor = settings.dynamicColor,
-                manualTheme = settings.manualTheme
+                manualTheme = settings.manualTheme,
+                themeStyle = settings.themeStyle
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),

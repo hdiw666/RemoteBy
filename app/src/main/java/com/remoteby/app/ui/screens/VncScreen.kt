@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,6 +60,8 @@ import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.ui.components.ImeBridge
+import com.remoteby.app.ui.components.Responsive
+import com.remoteby.app.ui.components.SessionLogOverlay
 import com.remoteby.app.ui.components.TouchpadArea
 import com.remoteby.app.ui.components.rememberImeBridgeController
 import com.remoteby.app.vnc.RfbClient
@@ -68,7 +72,9 @@ import com.remoteby.app.vnc.VncViewModel
 
 private fun parseVncInputMode(value: String): VncInputMode = when (value) {
     "touchpad" -> VncInputMode.TOUCHPAD
-    "trackpad" -> VncInputMode.TRACKPAD
+    // 旧的 “trackpad”（独立大触摸板）模式已废弃：归一化为“画面即触摸板”，
+    // 避免历史设置残留导致画面仅查看却无独立区域可操作。
+    "trackpad" -> VncInputMode.TOUCHPAD
     "click" -> VncInputMode.CLICK
     else -> VncInputMode.MOUSE
 }
@@ -101,7 +107,10 @@ fun VncRoute(
             profile = profile,
             keyboardMode = settings.vncKeyboardMode,
             inputMode = settings.vncInputMode,
+            pointerSpeed = settings.vncPointerSpeed,
+            debugLog = settings.vncDebugLog,
             viewScaleMode = settings.viewScaleMode,
+            alwaysShowCursor = settings.vncLocalCursor,
             repository = repository,
             onBack = onBack,
             onSettings = onSettings
@@ -126,12 +135,18 @@ fun VncScreen(
     profile: ConnectionProfile,
     keyboardMode: String,
     inputMode: String,
+    pointerSpeed: Int = 100,
+    debugLog: Boolean = false,
     viewScaleMode: String = "fit",
+    alwaysShowCursor: Boolean = false,
     repository: ConnectionRepository,
     onBack: () -> Unit,
     onSettings: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    // 小触摸板悬浮在画面右侧，比例固定不随横竖屏拉伸；顶部手柄可拖动位置
+    val padWidth = 152.dp
+    val padHeight = 108.dp
     val state by vm.state.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val frameW by vm.frameW.collectAsStateWithLifecycle()
@@ -143,6 +158,8 @@ fun VncScreen(
     var keyboardExpanded by remember { mutableStateOf(true) }
     var showShortcutMenu by remember { mutableStateOf(false) }
     var showMouseMenu by remember { mutableStateOf(false) }
+    // 紧凑触摸板浮窗：默认收起，从键盘栏开关展开，避免常驻大块占用画面
+    var showMiniTouchpad by remember { mutableStateOf(false) }
     // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
     val ime = rememberImeBridgeController()
     val context = LocalContext.current
@@ -208,6 +225,7 @@ fun VncScreen(
                             // 每帧动态获取 engine，解决异步连接注入时机导致的黑屏
                             setEngineProvider { vm.getEngine() }
                             setInputMode(parseVncInputMode(inputMode))
+                            setPointerSpeed(pointerSpeed)
                             setScaleMode(viewScaleMode)
                             setOnPointerListener { x, y, mask -> vm.sendPointer(x, y, mask) }
                             glRef.value = this
@@ -215,9 +233,17 @@ fun VncScreen(
                     },
                     update = { view ->
                         view.setInputMode(parseVncInputMode(inputMode))
+                        view.setPointerSpeed(pointerSpeed)
                         view.setScaleMode(viewScaleMode)
+                        view.setLocalCursorVisible(showMiniTouchpad || alwaysShowCursor)
                     },
                     modifier = Modifier.fillMaxSize()
+                )
+
+                SessionLogOverlay(
+                    enabled = debugLog,
+                    tagPrefix = "VNC",
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
                 )
 
                 if (state != VncState.CONNECTED) {
@@ -239,16 +265,25 @@ fun VncScreen(
                         }
                     }
                 }
-            }
 
-            // ===== 独立触摸板区域（笔记本手感）：画面仅查看，指针由此区控制 =====
-            if (inputMode == "trackpad") {
-                TouchpadArea(
-                    onMove = { dx, dy -> glRef.value?.movePointerRelative(dx, dy) },
-                    onTap = { vm.mouseClick(1) },
-                    onLongPress = { vm.mouseClick(4) },
-                    onDoubleTap = { vm.mouseClick(1); vm.mouseClick(1) }
-                )
+                // 小触摸板悬浮在画面右侧，绘制在提示层之上：既可见也可拖动
+                if (showMiniTouchpad) {
+                    com.remoteby.app.ui.components.MiniTouchpad(
+                        width = padWidth,
+                        height = padHeight,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                        onMove = { dx, dy -> glRef.value?.movePointerRelative(dx, dy) },
+                        onLeftClick = { vm.mouseClick(1) },
+                        onRightClick = { vm.mouseClick(4) },
+                        onScroll = { dy ->
+                            // 双指上滑 dy<0 = 滚轮上(8)，下滑 dy>0 = 滚轮下(16)
+                            val button = if (dy < 0) 8 else 16
+                            val times = (abs(dy) / 12f).toInt().coerceIn(1, 4)
+                            repeat(times) { vm.mouseClick(button) }
+                        },
+                        onClose = { showMiniTouchpad = false }
+                    )
+                }
             }
 
             // ===== 虚拟键盘工具条：折叠 + 模式切换 + 鼠标/快捷键菜单 =====
@@ -301,21 +336,23 @@ fun VncScreen(
                         onClick = { showShortcutMenu = !showShortcutMenu; if (showShortcutMenu) showMouseMenu = false },
                         label = { Text(stringResource(R.string.remote_shortcuts)) }
                     )
-                }
-
-                // 输入模式切换：鼠标 / 触摸板 / 点击
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                    // 紧凑触摸板开关：展开一个可收起的小触摸板浮窗，不常驻占画面
+                    FilterChip(
+                        selected = showMiniTouchpad,
+                        onClick = { showMiniTouchpad = !showMiniTouchpad },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Mouse,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.remote_trackpad)) }
+                    )
+                    // 输入模式切换与弹出键盘按钮同栏：鼠标 / 画板滑动 / 点击
                     Text(stringResource(R.string.remote_input_label), style = MaterialTheme.typography.labelSmall)
                     listOf(
                         "mouse" to stringResource(R.string.remote_mouse),
-                        "trackpad" to stringResource(R.string.remote_trackpad),
                         "touchpad" to stringResource(R.string.remote_touchpad),
                         "click" to stringResource(R.string.remote_click)
                     ).forEach { (id, label) ->
@@ -369,6 +406,11 @@ fun VncScreen(
 
     LaunchedEffect(inputMode) {
         glRef.value?.setInputMode(parseVncInputMode(inputMode))
+    }
+
+    // 弹出触摸板浮层时显示本地光标；开启"始终显示"后任何模式都可见
+    LaunchedEffect(showMiniTouchpad, alwaysShowCursor) {
+        glRef.value?.setLocalCursorVisible(showMiniTouchpad || alwaysShowCursor)
     }
 
     DisposableEffect(Unit) {
@@ -427,7 +469,8 @@ private fun VncKeyBar(
             }
         }
 
-        // 主键盘行
+        // 完整布局压缩为两排（每排可横向滑动），减少横屏下的垂直占用。
+        // 排1：常用控制键 + 编辑键；排2：F 键 + 当前 OS 的修饰键 + Space。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -445,30 +488,17 @@ private fun VncKeyBar(
             KeyButton("⌫") { tapKey(RfbClient.KEY_BACKSPACE, vm) }
             if (keyboardMode == "simple") {
                 KeyButton("Space") { tapKey(RfbClient.KEY_SPACE, vm) }
-            }
-        }
-
-        if (keyboardMode != "simple") {
-            // 编辑键区 + F 键
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            } else {
                 KeyButton("Del") { tapKey(RfbClient.KEY_DELETE, vm) }
                 KeyButton("Ins") { tapKey(RfbClient.KEY_INSERT, vm) }
                 KeyButton("Home") { tapKey(RfbClient.KEY_HOME, vm) }
                 KeyButton("End") { tapKey(RfbClient.KEY_END, vm) }
                 KeyButton("PgUp") { tapKey(RfbClient.KEY_PAGE_UP, vm) }
                 KeyButton("PgDn") { tapKey(RfbClient.KEY_PAGE_DOWN, vm) }
-                RfbClient.KEY_F1.forEachIndexed { i, keysym ->
-                    KeyButton("F${i + 1}") { tapKey(keysym, vm) }
-                }
             }
+        }
 
-            // OS 特定修饰键行（组合快捷键移入菜单，这里只放单键）
+        if (keyboardMode != "simple") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -476,25 +506,25 @@ private fun VncKeyBar(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                RfbClient.KEY_F1.forEachIndexed { i, keysym ->
+                    KeyButton("F${i + 1}") { tapKey(keysym, vm) }
+                }
                 when (keyboardMode) {
                     "mac" -> {
-                        // Mac: Command( Super ) / Option( Alt ) / Control / Shift
-                        KeyButton("⌘ Command") { tapKey(RfbClient.KEY_SUPER, vm) }
-                        KeyButton("⌥ Option") { tapKey(RfbClient.KEY_ALT, vm) }
+                        KeyButton("⌘") { tapKey(RfbClient.KEY_SUPER, vm) }
+                        KeyButton("⌥") { tapKey(RfbClient.KEY_ALT, vm) }
                         KeyButton("Ctrl") { tapKey(RfbClient.KEY_CONTROL, vm) }
                         KeyButton("Shift") { tapKey(RfbClient.KEY_SHIFT, vm) }
-                        KeyButton("⇧ Caps") { tapKey(0xff14, vm) } // CapsLock
-                        KeyButton("Eject") { tapKey(0xffec, vm) }
+                        KeyButton("Caps") { tapKey(0xff14, vm) }
                     }
                     "linux" -> {
                         KeyButton("Ctrl") { tapKey(RfbClient.KEY_CONTROL, vm) }
                         KeyButton("Alt") { tapKey(RfbClient.KEY_ALT, vm) }
                         KeyButton("Shift") { tapKey(RfbClient.KEY_SHIFT, vm) }
                         KeyButton("Super") { tapKey(RfbClient.KEY_SUPER, vm) }
-                        KeyButton("Menu") { tapKey(0xff67, vm) } // 应用键
-                        KeyButton("PrtSc") { tapKey(0xff61, vm) }
+                        KeyButton("Menu") { tapKey(0xff67, vm) }
                     }
-                    else -> { // win
+                    else -> {
                         KeyButton("Ctrl") { tapKey(RfbClient.KEY_CONTROL, vm) }
                         KeyButton("Alt") { tapKey(RfbClient.KEY_ALT, vm) }
                         KeyButton("Shift") { tapKey(RfbClient.KEY_SHIFT, vm) }

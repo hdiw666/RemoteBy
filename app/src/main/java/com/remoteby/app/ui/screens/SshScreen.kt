@@ -60,6 +60,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -104,17 +105,19 @@ import com.remoteby.app.ui.theme.TerminalFonts
 
 /**
  * 按“终端实际渲染宽度”与用户可调字号比例（百分比）计算终端列数。
- * 基准列数：手机竖屏 40、大屏 56、平板 80；比例 100 为原样，200 字号更大(列更少)，50 字号更小(列更多)。
- * 列数最终 clamp 到 12..200，保证字号在合理区间。
+ *
+ * 自适应：以每个等宽字符约 8.4dp 为基准，列数随宽度连续增长，适配任意屏幕分辨率与像素密度
+ * （不再是手机 40 / 大屏 56 / 平板 80 三档跳变）。100% 时保持舒适的默认字号；
+ * 比例越大字号越大（列更少），越小字号越小（列更多）。最终 clamp 到 12..240。
+ *
+ * 注：widthDp 为 dp（密度无关像素），因此同一物理宽度在不同分辨率下得到相同列数，字号视觉大小一致。
  */
+private const val TERMINAL_CHAR_WIDTH_DP = 8.4f
+
 private fun terminalColumnsFor(widthDp: Int, scalePercent: Int): Int {
-    val base = when {
-        widthDp >= 600 -> 80
-        widthDp >= 440 -> 56
-        else -> 40
-    }
+    val base = (widthDp / TERMINAL_CHAR_WIDTH_DP).roundToInt().coerceIn(12, 240)
     val scaled = (base * 100f / scalePercent.coerceIn(50, 200)).roundToInt()
-    return scaled.coerceIn(12, 200)
+    return scaled.coerceIn(12, 240)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -145,6 +148,7 @@ fun SshRoute(
     var paneBId by remember { mutableStateOf<String?>(null) }
     var focusedPane by remember { mutableIntStateOf(1) } // 1=左/上窗格，2=右/下窗格
     var panePickerFor by remember { mutableIntStateOf(0) } // 0=无，1=窗格A，2=窗格B
+    var functionTab by remember { mutableIntStateOf(0) } // 0=终端 1=文件 2=隧道
     var everOpened by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialProfile) {
@@ -188,85 +192,116 @@ fun SshRoute(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // 会话标签栏：可切换、关闭，末尾 + 新建
+        // 会话标签栏：左侧标签区可横向滑动；功能按钮固定在右上角，标签再多也不会顶掉按钮
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .background(MaterialTheme.colorScheme.surface),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            store.sessions.forEach { session ->
-                val active = session.id == store.activeId
-                Row(
-                    modifier = Modifier
-                        .height(40.dp)
-                        .padding(end = 6.dp)
-                        .background(
-                            color = if (active) MaterialTheme.colorScheme.secondaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(50) // 胶囊形
+            // 左侧：仅会话标签 + 新建，可滑动。终端开很多时在这里左右滑着看。
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                store.sessions.forEach { session ->
+                    val active = session.id == store.activeId
+                    Row(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .padding(end = 6.dp)
+                            .background(
+                                color = if (active) MaterialTheme.colorScheme.secondaryContainer
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(50) // 胶囊形
+                            )
+                            .clickable { store.activeId = session.id }
+                            .padding(start = 14.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            session.displayName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        .clickable { store.activeId = session.id }
-                        .padding(start = 14.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        session.displayName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.size(2.dp))
-                    IconButton(onClick = { store.close(session.id) }, modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(R.string.ssh_close_session),
-                            modifier = Modifier.size(14.dp)
-                        )
+                        Spacer(Modifier.size(2.dp))
+                        IconButton(onClick = { store.close(session.id) }, modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.ssh_close_session),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
+                IconButton(onClick = { showSessionPicker = true }) {
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.ssh_new_session_icon))
+                }
             }
-            IconButton(onClick = { showSessionPicker = true }) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.ssh_new_session_icon))
+            // 右侧：功能按钮固定在右上角（终端 / 文件 / 隧道 / 设置 / 关闭）
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { functionTab = 0 }) {
+                    Icon(
+                        Icons.Default.Terminal,
+                        contentDescription = stringResource(R.string.ssh_tab_terminal),
+                        tint = if (functionTab == 0) MaterialTheme.colorScheme.primary
+                               else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { functionTab = 1 }) {
+                    Icon(
+                        Icons.Default.Folder,
+                        contentDescription = stringResource(R.string.nav_sftp),
+                        tint = if (functionTab == 1) MaterialTheme.colorScheme.primary
+                               else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { functionTab = 2 }) {
+                    Icon(
+                        Icons.Default.PowerSettingsNew,
+                        contentDescription = stringResource(R.string.ssh_tab_tunnel),
+                        tint = if (functionTab == 2) MaterialTheme.colorScheme.primary
+                               else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
+                }
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.PowerSettingsNew, contentDescription = stringResource(R.string.action_disconnect))
+                }
             }
         }
 
         val active = store.get(store.activeId)
         val splitMode = settings.sshSplitMode
         val canSplit = splitMode != "none" && store.sessions.size >= 2
-        if (canSplit) {
+        // 分屏窗格分配提到外层，供共享虚拟键盘按焦点窗格取目标会话
+        val paneA = store.sessions.firstOrNull { it.id == paneAId } ?: store.sessions.getOrNull(0)
+        val paneB = store.sessions.firstOrNull { it.id == paneBId }
+            ?: store.sessions.firstOrNull { it.id != paneA?.id } ?: paneA
+        if (canSplit && functionTab == 0 && paneA != null && paneB != null) {
             // 分屏只分终端（不再给每个窗格套完整操作页/TopBar/TabRow）。
-            // 顶部选择器决定每个窗格显示哪个会话；点击窗格决定输入焦点。
-            val paneA = store.get(paneAId) ?: store.sessions[0]
-            val paneB = store.get(paneBId) ?: store.sessions.firstOrNull { it.id != paneA.id } ?: paneA
-
+            // 顶部会话标签栏已经承载设置/关闭/文件/隧道，这里只保留窗格会话选择。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                }
                 PaneSessionSelector(stringResource(R.string.ssh_pane_a), store.sessions, paneA.id) { id ->
                     val oldA = paneA.id
                     paneAId = id
-                    if (paneBId == id) paneBId = oldA // 选到另一窗格的会话则互换，避免两窗格共用同一会话
+                    if (paneBId == id) paneBId = oldA
                 }
                 PaneSessionSelector(stringResource(R.string.ssh_pane_b), store.sessions, paneB.id) { id ->
                     val oldB = paneB.id
                     paneBId = id
                     if (paneAId == id) paneAId = oldB
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onSettings) {
-                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
-                }
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Default.PowerSettingsNew, contentDescription = stringResource(R.string.action_disconnect))
                 }
             }
 
@@ -323,10 +358,22 @@ fun SshRoute(
                         repository = repository,
                         settings = settings,
                         onBack = onBack,
-                        onSettings = onSettings
+                        onSettings = onSettings,
+                        tab = functionTab,
+                        onTabChange = { functionTab = it }
                     )
                 }
             }
+        }
+
+        // ===== 全局唯一虚拟键盘：无论单会话还是分屏都只在底部渲染一条 =====
+        // 目标会话 = 当前输入焦点窗格（分屏）或活动会话（单会话），按键发往它的 VM。
+        val keyboardVm = when {
+            canSplit && functionTab == 0 && paneA != null && paneB != null -> if (focusedPane == 1) paneA.vm else paneB.vm
+            else -> active?.vm
+        }
+        if (keyboardVm != null) {
+            TermuxKeyBar(vm = keyboardVm, repository = repository, settings = settings)
         }
     }
 
@@ -391,11 +438,11 @@ private fun SplitDivider(
     onDrag: (Float) -> Unit,
     onDragEnd: () -> Unit
 ) {
-    val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+    // 拖动热区保持 8dp，视觉上只画 1dp 细线，避免粗分割条割裂画面。
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
     Box(
         modifier = Modifier
             .then(if (horizontal) Modifier.fillMaxHeight().width(8.dp) else Modifier.fillMaxWidth().height(8.dp))
-            .background(color)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragEnd = { onDragEnd() },
@@ -404,8 +451,15 @@ private fun SplitDivider(
                         onDrag(if (horizontal) dragAmount.x else dragAmount.y)
                     }
                 )
-            }
-    )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .then(if (horizontal) Modifier.fillMaxHeight().width(1.dp) else Modifier.fillMaxWidth().height(1.dp))
+                .background(lineColor)
+        )
+    }
 }
 
 /** 单个会话宿主：绑定隧道持久化、连接，并渲染 SshScreen（无顶层返回/断开栏，改由标签栏统一承担）。 */
@@ -416,6 +470,8 @@ private fun SessionHost(
     settings: AppSettings,
     onBack: () -> Unit,
     onSettings: () -> Unit,
+    tab: Int = 0,
+    onTabChange: (Int) -> Unit = {},
     widthFraction: Float = 1f,  // 窗格宽度占整屏比例：普通模式 1f，分屏模式为对应分割比例
     terminalOnly: Boolean = false, // 分屏时为 true：只渲染终端，不套 TopAppBar/TabRow
     focused: Boolean = true,       // 分屏时输入焦点是否在本窗格
@@ -429,125 +485,80 @@ private fun SessionHost(
         }
         onDispose { vm.onTunnelsChanged = null }
     }
-    // 列数按“终端实际渲染宽度”(所在窗格宽度 × 宽度占比) + 用户可调字号比例确定，传给 PTY/网格；
+
+    // 字号比例与画面比例统一由底部菜单弹窗调整并持久化，这里只读取当前设置值。
+    val liveScale = settings.terminalScale
+
+    // 列数按“终端实际渲染宽度”(所在窗格宽度 × 宽度占比) + 实时字号比例确定，传给 PTY/网格；
     // 渲染字号由同一列数与同一宽度反推，三者一致才不会折行错位。
+    // 列数对宽度连续自适应（见 terminalColumnsFor），适配横屏 / 平板 / 高分屏。
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val paneWidthDp = screenWidthDp * widthFraction
     val effectiveWidthDp = paneWidthDp * (settings.terminalWidth / 100f)
-    val termCols = terminalColumnsFor(effectiveWidthDp.roundToInt(), settings.terminalScale)
+    val termCols = terminalColumnsFor(effectiveWidthDp.roundToInt(), liveScale)
     LaunchedEffect(session.id) {
-        if (vm.state.value == SshState.IDLE) vm.connect(session.profile, termCols)
-    }
-    // 用户在设置里改字号比例 / 宽度占比后，实时同步 PTY 与网格（已连接时无需重连）。
-    LaunchedEffect(termCols) {
-        if (vm.state.value != SshState.IDLE) vm.resizeTerminal(termCols)
-    }
-
-    if (terminalOnly) {
-        // 分屏窗格：只有终端本体，无独立 TopAppBar/TabRow；焦点窗格带高亮边框，
-        // 点击任意窗格即把输入焦点（隐藏 EditText）交给它，键盘只发往该会话。
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .border(
-                    width = if (focused) 2.dp else 1.dp,
-                    color = if (focused) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant
-                )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onFocus() }
-        ) {
-            TerminalTab(
-                vm = vm,
-                fontId = settings.terminalFont,
-                debugLog = false, // 分屏窗格不显示诊断日志面板，避免挤占终端空间
-                widthPercent = settings.terminalWidth,
-                paneWidthDp = paneWidthDp
+        if (vm.state.value == SshState.IDLE) {
+            vm.connect(
+                session.profile, termCols,
+                timeoutSec = settings.sshTimeoutSec,
+                keepAliveSec = settings.sshKeepAliveSec
             )
         }
-    } else {
-        SshScreen(
-            vm = vm, profile = session.profile, settings = settings,
-            onBack = onBack, onSettings = onSettings,
-            paneWidthDp = paneWidthDp
-        )
+    }
+    // 用户在底部菜单或设置里改字号比例 / 画面比例后，实时同步 PTY 与网格（已连接时无需重连）。
+    LaunchedEffect(termCols) {
+        if (vm.state.value != SshState.IDLE && vm.termCols.value != termCols) {
+            vm.resizeTerminal(termCols)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (terminalOnly) {
+            // 分屏窗格：只有终端本体，无独立 TopAppBar/TabRow；焦点窗格带高亮边框，
+            // 点击任意窗格即把输入焦点（隐藏 EditText）交给它，键盘只发往该会话。
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(
+                        width = 1.dp,
+                        color = if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onFocus() }
+            ) {
+                TerminalTab(
+                    vm = vm,
+                    fontId = settings.terminalFont,
+                    debugLog = false, // 分屏窗格不显示诊断日志面板，避免挤占终端空间
+                    widthPercent = settings.terminalWidth,
+                    paneWidthDp = paneWidthDp,
+                    displayCols = termCols
+                )
+            }
+        } else {
+            SshScreen(
+                vm = vm, profile = session.profile, settings = settings,
+                onBack = onBack, onSettings = onSettings,
+                tab = tab, onTabChange = onTabChange,
+                paneWidthDp = paneWidthDp,
+                displayCols = termCols
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSettings, onBack: () -> Unit, onSettings: () -> Unit = {}, paneWidthDp: Float? = null) {
-    var tab by remember { mutableIntStateOf(0) }
+fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSettings, onBack: () -> Unit, onSettings: () -> Unit = {}, tab: Int = 0, onTabChange: (Int) -> Unit = {}, paneWidthDp: Float? = null, displayCols: Int = 0) {
     val state by vm.state.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                        // 状态文案走字符串资源本地化；message 仅作连接失败/诊断详情补充
-                        val stateLabel = stringResource(when (state) {
-                            SshState.IDLE -> R.string.ssh_state_idle
-                            SshState.CONNECTING -> R.string.ssh_state_connecting
-                            SshState.CONNECTED -> R.string.ssh_state_connected
-                            SshState.DISCONNECTED -> R.string.ssh_state_disconnected
-                            SshState.ERROR -> R.string.ssh_state_error
-                        })
-                        Text(
-                            stateLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (state == SshState.ERROR) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
-                    }
-                    IconButton(onClick = { vm.disconnect(); onBack() }) {
-                        Icon(Icons.Default.PowerSettingsNew, contentDescription = stringResource(R.string.action_disconnect))
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            TabRow(selectedTabIndex = tab) {
-                Tab(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    text = { Text(stringResource(R.string.ssh_tab_terminal)) },
-                    icon = { Icon(Icons.Default.Terminal, contentDescription = null) }
-                )
-                Tab(
-                    selected = tab == 1,
-                    onClick = {
-                        tab = 1
-                        vm.refreshSftp()
-                    },
-                    text = { Text(stringResource(R.string.nav_sftp)) },
-                    icon = { Icon(Icons.Default.Folder, contentDescription = null) }
-                )
-                Tab(
-                    selected = tab == 2,
-                    onClick = { tab = 2 },
-                    text = { Text(stringResource(R.string.ssh_tab_tunnel)) },
-                    icon = { Icon(Icons.Default.PowerSettingsNew, contentDescription = null) }
-                )
+    Column(modifier = Modifier.fillMaxSize()) {
+            LaunchedEffect(tab) {
+                if (tab == 1) vm.refreshSftp()
             }
 
             val error by vm.error.collectAsStateWithLifecycle()
@@ -564,19 +575,18 @@ fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSetting
             vm.debugLogEnabled = settings.sshDebugLog && tab == 0
 
             when (tab) {
-                0 -> TerminalTab(vm, settings.terminalFont, settings.sshDebugLog, settings.terminalWidth, paneWidthDp)
+                0 -> TerminalTab(vm, settings.terminalFont, settings.sshDebugLog, settings.terminalWidth, paneWidthDp, displayCols)
                 1 -> SftpTab(vm)
                 2 -> TunnelTab(vm)
             }
         }
-    }
 
     // 注意：不在 dispose 时 disconnect —— 多会话标签切换时本页会被移出组合，
     // 若在此断开会导致后台会话掉线。连接生命周期改由 SshRoute / SshSessionStore 管理。
 }
 
 @Composable
-private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean, widthPercent: Int = 100, paneWidthDp: Float? = null) {
+private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean, widthPercent: Int = 100, paneWidthDp: Float? = null, displayCols: Int = 0) {
     val lines by vm.lines.collectAsStateWithLifecycle()
     val ctrlActive by vm.ctrlActive.collectAsStateWithLifecycle()
     val altActive by vm.altActive.collectAsStateWithLifecycle()
@@ -593,16 +603,21 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean, wid
     val paneW = paneWidthDp ?: screenWidthDp.toFloat()
     val effectiveWidthDp = paneW * (widthPercent / 100f)
     val actualCols by vm.termCols.collectAsStateWithLifecycle()
-    val fontSp = ((effectiveWidthDp - 16f) / actualCols / 0.6f).coerceIn(6f, 40f)
+    // 用与目标宽度一致的列数（displayCols）反推字号，保证一行恰好铺满内容区不折行；
+    // displayCols<=0 时回退到 PTY 实际列数（普通模式/未传值场景）。
+    val colsForFont = if (displayCols > 0) displayCols.coerceIn(12, 240) else actualCols
+    val fontSp = ((effectiveWidthDp - 16f) / colsForFont / 0.6f).coerceIn(6f, 40f)
     val lineSp = fontSp * 1.2f
 
     // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
     val ime = rememberImeBridgeController()
 
+    // 瞬时滚到底部：进入会话/持续输出时用 animateScrollToItem 会逐帧动画，
+    // 在入门芯片上首屏加载与快速输出时明显卡顿。终端只需看到最新行，瞬时滚动即可。
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) {
             try {
-                listState.animateScrollToItem(lines.lastIndex)
+                listState.scrollToItem(lines.lastIndex)
             } catch (_: Exception) {
             }
         }
@@ -681,28 +696,7 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean, wid
             }
         }
 
-        // Termux 风格虚拟键：Ctrl/Alt 为粘滞修饰键，激活后用手机键盘输入即组合发送
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScrollPadding(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TermuxKey("Esc", active = false) { vm.sendKey("\u001b") }
-            TermuxKey("Ctrl", active = ctrlActive) { vm.toggleCtrl() }
-            TermuxKey("Alt", active = altActive) { vm.toggleAlt() }
-            TermuxKey("Tab", active = false) { vm.sendKey("\t") }
-            TermuxKey("Enter", active = false) { vm.sendKey("\r") }
-            TermuxKey("−", active = false) { vm.sendKey("-") }
-            TermuxKey("/", active = false) { vm.sendKey("/") }
-            TermuxKey("|", active = false) { vm.sendKey("|") }
-            TermuxKey("~", active = false) { vm.sendKey("~") }
-            TermuxKey("↑", active = false) { vm.sendKey("\u001b[A") }
-            TermuxKey("↓", active = false) { vm.sendKey("\u001b[B") }
-            TermuxKey("←", active = false) { vm.sendKey("\u001b[D") }
-            TermuxKey("→", active = false) { vm.sendKey("\u001b[C") }
-        }
+        // 虚拟键盘已提升为全局唯一一条（见 SshRoute 底部 TermuxKeyBar），此处不再渲染。
 
         // 原生输入法桥接：拼音组合中不发送，选字上屏后整段发往终端；退格/回车/方向键映射为终端序列
         ImeBridge(
@@ -735,6 +729,109 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean, wid
 private fun TermuxKey(label: String, active: Boolean, onClick: () -> Unit) {
     // 三端统一的虚拟按键组件
     com.remoteby.app.ui.components.VirtualKey(label = label, active = active, onClick = onClick)
+}
+
+/**
+ * 全局唯一的 SSH 虚拟键盘条：单会话/分屏共用一条，按键发往传入的目标 VM（当前焦点会话）。
+ * Ctrl/Alt 为粘滞修饰键，状态取自目标 VM，激活后用系统键盘输入即组合发送。
+ */
+@Composable
+private fun TermuxKeyBar(
+    vm: SshViewModel,
+    repository: ConnectionRepository,
+    settings: AppSettings
+) {
+    val ctrlActive by vm.ctrlActive.collectAsStateWithLifecycle()
+    val altActive by vm.altActive.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var showWidthDialog by remember { mutableStateOf(false) }
+    var showScaleDialog by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .horizontalScrollPadding(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 画面比例 / 字号：取代双指捏合手势，点击后弹窗调整并持久化
+        TermuxKey("比例", active = false) { showWidthDialog = true }
+        TermuxKey("字号", active = false) { showScaleDialog = true }
+        TermuxKey("Esc", active = false) { vm.sendKey("\u001b") }
+        TermuxKey("Ctrl", active = ctrlActive) { vm.toggleCtrl() }
+        TermuxKey("Alt", active = altActive) { vm.toggleAlt() }
+        TermuxKey("Tab", active = false) { vm.sendKey("\t") }
+        TermuxKey("Enter", active = false) { vm.sendKey("\r") }
+        TermuxKey("−", active = false) { vm.sendKey("-") }
+        TermuxKey("/", active = false) { vm.sendKey("/") }
+        TermuxKey("|", active = false) { vm.sendKey("|") }
+        TermuxKey("~", active = false) { vm.sendKey("~") }
+        TermuxKey("↑", active = false) { vm.sendKey("\u001b[A") }
+        TermuxKey("↓", active = false) { vm.sendKey("\u001b[B") }
+        TermuxKey("←", active = false) { vm.sendKey("\u001b[D") }
+        TermuxKey("→", active = false) { vm.sendKey("\u001b[C") }
+    }
+    if (showWidthDialog) {
+        AdjustDialog(
+            title = "画面比例",
+            value = settings.terminalWidth,
+            range = 50f..100f,
+            onDismiss = { showWidthDialog = false },
+            onConfirm = { value ->
+                scope.launch { repository.setTerminalWidth(value) }
+                showWidthDialog = false
+            }
+        )
+    }
+    if (showScaleDialog) {
+        AdjustDialog(
+            title = "字号",
+            value = settings.terminalScale,
+            range = 50f..200f,
+            onDismiss = { showScaleDialog = false },
+            onConfirm = { value ->
+                scope.launch { repository.setTerminalScale(value) }
+                showScaleDialog = false
+            }
+        )
+    }
+}
+
+/** 通用百分比调节弹窗：用于底部菜单的「画面比例」「字号」。 */
+@Composable
+private fun AdjustDialog(
+    title: String,
+    value: Int,
+    range: ClosedFloatingPointRange<Float>,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    var current by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(
+                    text = "${current.roundToInt()}%",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Slider(
+                    value = current,
+                    onValueChange = { current = it },
+                    valueRange = range,
+                    steps = 9
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(current.roundToInt()) }) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        }
+    )
 }
 
 @Composable

@@ -34,6 +34,11 @@ object AppLogger {
     @Volatile private var currentFile: File? = null
     @Volatile private var currentDay = ""
 
+    // 发布节流：UI 只需看到“接近实时”的日志，无需每写一条就复制整个环形缓冲并触发重组。
+    // 写入线程串行调用，节流窗口内多次写入只在窗口边界发布一次快照，显著降低高频输入时的开销。
+    @Volatile private var lastPublishMs = 0L
+    private const val PUBLISH_INTERVAL_MS = 100L
+
     private val _logs = MutableStateFlow<List<String>>(emptyList())
     val logs: StateFlow<List<String>> = _logs.asStateFlow()
 
@@ -45,13 +50,14 @@ object AppLogger {
         if (appCtx != null) return
         appCtx = ctx.applicationContext
         refreshFile()
-        i(TAG, "==== 会话启动 ==== version=1.3.6 ====")
+        i(TAG, "==== 会话启动 ==== version=1.5.0 ====")
         pruneOldLogs()
     }
 
     private fun refreshFile() {
         val ctx = appCtx ?: return
-        val day = dayFormat.format(Date())
+        // dayFormat 同样非线程安全，纳入锁内格式化。
+        val day = synchronized(lock) { dayFormat.format(Date()) }
         if (day == currentDay && currentFile != null) return
         currentDay = day
         val dir = File(ctx.filesDir, "logs").apply { mkdirs() }
@@ -78,11 +84,18 @@ object AppLogger {
     }
 
     private fun raw(level: String, tag: String, msg: String) {
-        val line = "[${tsFormat.format(Date())}] [$level] [$tag] $msg"
-        synchronized(lock) {
-            memory.addLast(line)
+        // SimpleDateFormat 非线程安全，必须在锁内格式化（GL/SSH/网络等线程都会调用）。
+        val line = synchronized(lock) {
+            val formatted = "[${tsFormat.format(Date())}] [$level] [$tag] $msg"
+            memory.addLast(formatted)
             while (memory.size > MAX_MEMORY) memory.removeFirst()
-            _logs.value = memory.toList()
+            formatted
+        }
+        // 节流发布快照：避免高频路径每条日志都 toList() 复制 + 触发 UI 重组。
+        val now = System.currentTimeMillis()
+        if (now - lastPublishMs >= PUBLISH_INTERVAL_MS) {
+            lastPublishMs = now
+            _logs.value = synchronized(lock) { memory.toList() }
         }
         refreshFile()
         val target = currentFile

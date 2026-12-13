@@ -1,9 +1,12 @@
 package com.remoteby.app.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 /** 手动取色主题：关闭动态配色或系统不支持时，按用户选的主色生成一套协调的 M3 配色。 */
 object ManualThemes {
@@ -98,3 +101,108 @@ val VncBlue = Color(0xFF00639B)
 val VncBlueDark = Color(0xFF82CAFF)
 val SshTeal = Color(0xFF006A6A)
 val SshTealDark = Color(0xFF6EE7E7)
+
+/**
+ * 界面风格。三种风格共用 M3 组件，但配色与形状不同：
+ * - MD3：系统动态取色 / 手动配色的标准 Material 3（圆角柔和）；
+ * - 流畅(fluid)：高对比、紧凑小圆角，减少圆角与层次带来的合成开销，视觉更利落；
+ * - 经典安卓(classic)：低版本 Android 风格（Holo 蓝 + 近直角），怀旧且界面更"实"。
+ */
+object ThemeStyles {
+    const val MD3 = "md3"
+    const val FLUID = "fluid"
+    const val CLASSIC = "classic"
+    val ids = listOf(MD3, FLUID, CLASSIC)
+
+    val md3Shapes = Shapes() // M3 默认圆角
+
+    // 流畅主题：统一收小圆角，减少大圆角裁剪带来的过度绘制
+    val fluidShapes = Shapes(
+        extraSmall = RoundedCornerShape(2.dp),
+        small = RoundedCornerShape(4.dp),
+        medium = RoundedCornerShape(8.dp),
+        large = RoundedCornerShape(12.dp),
+        extraLarge = RoundedCornerShape(16.dp)
+    )
+
+    // 经典主题：近直角的低版本观感
+    val classicShapes = Shapes(
+        extraSmall = RoundedCornerShape(0.dp),
+        small = RoundedCornerShape(2.dp),
+        medium = RoundedCornerShape(2.dp),
+        large = RoundedCornerShape(4.dp),
+        extraLarge = RoundedCornerShape(4.dp)
+    )
+
+    fun shapesOf(style: String): Shapes = when (style) {
+        FLUID -> fluidShapes
+        CLASSIC -> classicShapes
+        else -> md3Shapes
+    }
+
+    /** 经典安卓(Holo)风格的固定配色，不参与动态取色。 */
+    fun classicScheme(dark: Boolean): ColorScheme = if (dark) darkColorScheme(
+        primary = Color(0xFF33B5E5),
+        onPrimary = Color.Black,
+        primaryContainer = Color(0xFF005780),
+        onPrimaryContainer = Color(0xFFB3E5FC),
+        secondary = Color(0xFF9CCC65),
+        onSecondary = Color.Black,
+        tertiary = Color(0xFFFFBB33),
+        background = Color(0xFF1A1A1A),
+        onBackground = Color(0xFFE0E0E0),
+        surface = Color(0xFF242424),
+        onSurface = Color(0xFFE0E0E0),
+        surfaceVariant = Color(0xFF303030),
+        onSurfaceVariant = Color(0xFFBDBDBD),
+        outline = Color(0xFF616161)
+    ) else lightColorScheme(
+        primary = Color(0xFF0099CC),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFB3E5FC),
+        onPrimaryContainer = Color(0xFF003C57),
+        secondary = Color(0xFF689F38),
+        onSecondary = Color.White,
+        tertiary = Color(0xFFFF8800),
+        background = Color(0xFFF5F5F5),
+        onBackground = Color(0xFF212121),
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF212121),
+        surfaceVariant = Color(0xFFECEFF1),
+        onSurfaceVariant = Color(0xFF546E7A),
+        outline = Color(0xFF90A4AE)
+    )
+
+    /** 流畅主题：高对比冷色调，层次更扁平。 */
+    fun fluidScheme(dark: Boolean): ColorScheme = if (dark) darkColorScheme(
+        primary = Color(0xFF4DD0E1),
+        onPrimary = Color.Black,
+        primaryContainer = Color(0xFF00838F),
+        onPrimaryContainer = Color.White,
+        secondary = Color(0xFF81C784),
+        onSecondary = Color.Black,
+        tertiary = Color(0xFFFFB74D),
+        background = Color(0xFF0F1419),
+        onBackground = Color(0xFFF5F7FA),
+        surface = Color(0xFF161C22),
+        onSurface = Color(0xFFF5F7FA),
+        surfaceVariant = Color(0xFF212A33),
+        onSurfaceVariant = Color(0xFFB0BEC5),
+        outline = Color(0xFF546E7A)
+    ) else lightColorScheme(
+        primary = Color(0xFF00838F),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFB2EBF2),
+        onPrimaryContainer = Color(0xFF00363D),
+        secondary = Color(0xFF2E7D32),
+        onSecondary = Color.White,
+        tertiary = Color(0xFFE65100),
+        background = Color(0xFFFFFFFF),
+        onBackground = Color(0xFF102027),
+        surface = Color(0xFFF7FAFC),
+        onSurface = Color(0xFF102027),
+        surfaceVariant = Color(0xFFECEFF1),
+        onSurfaceVariant = Color(0xFF37474F),
+        outline = Color(0xFF78909C)
+    )
+}

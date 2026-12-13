@@ -32,16 +32,21 @@ fun RemoteByTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     manualTheme: String = ManualThemes.PURPLE,
+    themeStyle: String = ThemeStyles.MD3,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    // 动态取色关闭或系统不支持（Android 12 以下）时，使用用户手动选择的配色
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-
-        else -> ManualThemes.scheme(manualTheme, darkTheme)
+    // 经典/流畅主题使用各自固定配色；MD3 主题沿用动态取色或手动配色。
+    val colorScheme = when (themeStyle) {
+        ThemeStyles.CLASSIC -> ThemeStyles.classicScheme(darkTheme)
+        ThemeStyles.FLUID -> ThemeStyles.fluidScheme(darkTheme)
+        else -> when {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            else -> ManualThemes.scheme(manualTheme, darkTheme)
+        }
     }
+    val shapes = ThemeStyles.shapesOf(themeStyle)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -60,6 +65,7 @@ fun RemoteByTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
+        shapes = shapes,
         content = content
     )
 }

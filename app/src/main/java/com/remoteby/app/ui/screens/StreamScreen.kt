@@ -24,12 +24,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,8 +68,12 @@ import com.limelight.nvstream.input.MouseButtonPacket
 import com.limelight.nvstream.jni.MoonBridge
 import com.remoteby.app.R
 import com.remoteby.app.data.ConnectionProfile
+import com.remoteby.app.data.GameKeyConfig
+import com.remoteby.app.data.GameKeyPresets
 import com.remoteby.app.stream.SimpleVideoRenderer
 import com.remoteby.app.stream.StreamManager
+import com.remoteby.app.ui.components.GameKeyPad
+import com.remoteby.app.ui.components.SessionLogOverlay
 import com.remoteby.app.util.AppLogger
 import com.remoteby.app.util.L10n
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +100,8 @@ fun StreamRoute(
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by repository.settings.collectAsStateWithLifecycle(initialValue = com.remoteby.app.data.AppSettings())
     val viewScaleMode = settings.viewScaleMode
+    val gameKeyConfig = remember(settings.gameKeyConfigJson) { GameKeyPresets.parse(settings.gameKeyConfigJson) }
+    var gameKeysVisible by remember(settings.gameKeysVisible) { mutableStateOf(settings.gameKeysVisible) }
     val profile = remember(profileId, connections) { connections.find { it.id == profileId } }
     if (profile == null) {
         Centered {
@@ -104,7 +116,9 @@ fun StreamRoute(
     var error by remember { mutableStateOf<String?>(null) }
     var statusText by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
-    var quality by remember { mutableStateOf(StreamManager.Quality.MEDIUM) }
+    var quality by remember(settings.streamQuality) {
+        mutableStateOf(StreamManager.Quality.entries.getOrNull(settings.streamQuality) ?: StreamManager.Quality.MEDIUM)
+    }
 
     // 在 composable 上下文预取本地化文案，供非 composable lambda 使用
     val textNoHost = stringResource(R.string.stream_no_host)
@@ -194,6 +208,7 @@ fun StreamRoute(
                 onPick = { app ->
                     phase = Phase.STREAMING
                     startStreamLoop(manager, scope, profile, app, quality, viewScaleMode,
+                        maxFps = settings.streamFps, maxBitrateKbps = settings.streamBitrateKbps,
                         onStage = { statusText = textStage.format(it) },
                         onConnected = { statusText = textConnected },
                         onError = { msg ->
@@ -213,6 +228,14 @@ fun StreamRoute(
             Phase.STREAMING -> StreamingView(
                 manager = manager,
                 status = statusText,
+                gameKeyConfig = gameKeyConfig,
+                keysVisible = gameKeysVisible,
+                onSetKeysVisible = { visible ->
+                    gameKeysVisible = visible
+                    scope.launch { repository.setGameKeysVisible(visible) }
+                },
+                floatingBallEnabled = settings.streamFloatingBall,
+                debugLog = settings.streamDebugLog,
                 onDisconnect = {
                     manager.stopStream()
                     phase = Phase.SELECT_APP
@@ -318,102 +341,154 @@ private fun AppSelector(
 private fun StreamingView(
     manager: StreamManager,
     status: String,
+    gameKeyConfig: GameKeyConfig,
+    keysVisible: Boolean,
+    onSetKeysVisible: (Boolean) -> Unit,
+    floatingBallEnabled: Boolean,
+    debugLog: Boolean = false,
     onDisconnect: () -> Unit
 ) {
+    var ballExpanded by remember { mutableStateOf(false) }
+
     // Surface 写入全局持有者，供已启动的解码器读取
     DisposableEffect(Unit) {
         onDispose { StreamSurfaceHolder.current = null }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(
-                factory = { ctx ->
-                    SurfaceView(ctx).apply {
-                        holder.addCallback(object : android.view.SurfaceHolder.Callback {
-                            override fun surfaceCreated(holder: android.view.SurfaceHolder) {
-                                StreamSurfaceHolder.current = holder.surface
-                            }
-                            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
-                                StreamSurfaceHolder.current = holder.surface
-                            }
-                            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
-                                StreamSurfaceHolder.current = null
-                            }
-                        })
-                        // 触摸转鼠标：单指拖动=相对移动，点击=左键，长按=右键
-                        setOnTouchListener { _, ev ->
-                            when (ev.actionMasked) {
-                                MotionEvent.ACTION_MOVE -> {
-                                    // 用相对位移（以画面中心为基准的增量）
-                                    val dx = ev.getX(0) - lastX
-                                    val dy = ev.getY(0) - lastY
-                                    lastX = ev.getX(0); lastY = ev.getY(0)
-                                    manager.sendMouseMove(dx.toInt().toShort(), dy.toInt().toShort())
-                                }
-                                MotionEvent.ACTION_DOWN -> {
-                                    lastX = ev.x; lastY = ev.y
-                                }
-                                MotionEvent.ACTION_UP -> {
-                                    manager.sendMouseButton(MouseButtonPacket.PRESS_EVENT, MouseButtonPacket.BUTTON_LEFT)
-                                    manager.sendMouseButton(MouseButtonPacket.RELEASE_EVENT, MouseButtonPacket.BUTTON_LEFT)
-                                }
-                            }
-                            true
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            factory = { ctx ->
+                SurfaceView(ctx).apply {
+                    holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                            StreamSurfaceHolder.current = holder.surface
                         }
+                        override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
+                            StreamSurfaceHolder.current = holder.surface
+                        }
+                        override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                            StreamSurfaceHolder.current = null
+                        }
+                    })
+                    // 触摸转鼠标：单指拖动=相对移动，点击=左键
+                    setOnTouchListener { _, ev ->
+                        when (ev.actionMasked) {
+                            MotionEvent.ACTION_MOVE -> {
+                                val dx = ev.getX(0) - lastX
+                                val dy = ev.getY(0) - lastY
+                                lastX = ev.getX(0); lastY = ev.getY(0)
+                                manager.sendMouseMove(dx.toInt().toShort(), dy.toInt().toShort())
+                            }
+                            MotionEvent.ACTION_DOWN -> {
+                                lastX = ev.x; lastY = ev.y
+                            }
+                            MotionEvent.ACTION_UP -> {
+                                manager.sendMouseButton(MouseButtonPacket.PRESS_EVENT, MouseButtonPacket.BUTTON_LEFT)
+                                manager.sendMouseButton(MouseButtonPacket.RELEASE_EVENT, MouseButtonPacket.BUTTON_LEFT)
+                            }
+                        }
+                        true
                     }
-                },
-                modifier = Modifier.fillMaxSize()
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 状态提示：半透明浮层，不占用底部键位空间
+        if (status.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(status, color = Color(0xFFDDDDDD), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+
+        SessionLogOverlay(
+            enabled = debugLog,
+            tagPrefix = "STREAM",
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+        )
+
+        // 自定义游戏键位：显隐由悬浮球控制
+        if (keysVisible) {
+            GameKeyPad(
+                bindings = gameKeyConfig.bindings,
+                compact = true,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+                    .size(width = 320.dp, height = 190.dp),
+                onPress = { manager.sendGameKey(it) },
+                onStick = { binding, x, y ->
+                    if (binding.isWasdStick) manager.sendWasdStick(x, y)
+                    else manager.sendStick(binding.stickIndex, x, y)
+                }
             )
         }
-        // 底部虚拟键 + 状态
-        VirtualKeys(manager = manager, status = status, onDisconnect = onDisconnect)
+
+        if (floatingBallEnabled) {
+            Box(modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
+                if (ballExpanded) {
+                    Column(
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), RoundedCornerShape(12.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        TextButton(onClick = { onSetKeysVisible(!keysVisible) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    if (keysVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (keysVisible) "隐藏键位" else "显示键位")
+                            }
+                        }
+                        TextButton(onClick = onDisconnect) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.stream_disconnect), color = Color(0xFFFF8A80))
+                            }
+                        }
+                        TextButton(onClick = { ballExpanded = false }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("收起")
+                            }
+                        }
+                    }
+                } else {
+                    FloatingActionButton(
+                        onClick = { ballExpanded = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.SportsEsports, contentDescription = "串流功能菜单")
+                    }
+                }
+            }
+        } else {
+            // 关闭悬浮球时仍保留断开入口，避免无法退出串流
+            TextButton(
+                onClick = onDisconnect,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+            ) {
+                Text(stringResource(R.string.stream_disconnect), color = Color(0xFFFF8A80))
+            }
+        }
     }
 }
 
 private var lastX = 0f
 private var lastY = 0f
-
-@Composable
-private fun VirtualKeys(manager: StreamManager, status: String, onDisconnect: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        if (status.isNotBlank()) {
-            Text(status, color = Color(0xFFAAAAAA), style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.CenterHorizontally))
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            VirtualKey("Esc") { manager.sendKey(1, 3, 0) }          // VK_ESCAPE=1, DOWN=3
-            VirtualKey("Tab") { manager.sendKey(15, 3, 0) }          // VK_TAB=15
-            VirtualKey("Enter") { manager.sendKey(28, 3, 0) }        // VK_RETURN=28
-            VirtualKey("←") { manager.sendKey(203, 3, 16) }          // left, extended
-            VirtualKey("↑") { manager.sendKey(200, 3, 16) }
-            VirtualKey("↓") { manager.sendKey(208, 3, 16) }
-            VirtualKey("→") { manager.sendKey(205, 3, 16) }
-            VirtualKey("L") { manager.sendMouseButton(MouseButtonPacket.PRESS_EVENT, MouseButtonPacket.BUTTON_LEFT); manager.sendMouseButton(MouseButtonPacket.RELEASE_EVENT, MouseButtonPacket.BUTTON_LEFT) }
-            VirtualKey("R") { manager.sendMouseButton(MouseButtonPacket.PRESS_EVENT, MouseButtonPacket.BUTTON_RIGHT); manager.sendMouseButton(MouseButtonPacket.RELEASE_EVENT, MouseButtonPacket.BUTTON_RIGHT) }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onDisconnect) { Text(stringResource(R.string.stream_disconnect), color = Color(0xFFFF8A80)) }
-        }
-    }
-}
-
-@Composable
-private fun VirtualKey(label: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier
-            .border(1.dp, Color(0xFF555555), RoundedCornerShape(6.dp))
-            .height(36.dp)
-    ) {
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
-    }
-}
 
 /** 在后台启动串流，回调切回主线程更新 UI。 */
 private fun startStreamLoop(
@@ -423,6 +498,8 @@ private fun startStreamLoop(
     app: NvApp,
     quality: StreamManager.Quality,
     scaleMode: String,
+    maxFps: Int = 0,
+    maxBitrateKbps: Int = 0,
     onStage: (String) -> Unit,
     onConnected: () -> Unit,
     onError: (String) -> Unit,
@@ -436,6 +513,8 @@ private fun startStreamLoop(
                 app = app,
                 quality = quality,
                 scaleMode = scaleMode,
+                maxFps = maxFps,
+                maxBitrateKbps = maxBitrateKbps,
                 surfaceProvider = object : SimpleVideoRenderer.SurfaceProvider {
                     // 注意：真正的 surface provider 在 StreamingView 里；这里用一个可更新的持有者
                     override fun getSurface(): Surface? = StreamSurfaceHolder.current

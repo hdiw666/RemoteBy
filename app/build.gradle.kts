@@ -15,8 +15,12 @@ android {
         // v7a/universal=21（兼容 Android 5.0+ 老设备，运行库最低支持版本）。
         minSdk = 21
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.4.6"
+        versionCode = 20
+        versionName = "1.5.0"
+
+        // 只保留应用支持的语言资源，剔除依赖库（Compose/okhttp 等）自带的数十种语言字符串，
+        // 对 debug/release 均生效，安全且能减小资源体积。
+        resConfigs("zh", "zh-rCN", "en")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -47,9 +51,23 @@ android {
         }
     }
 
+    // 发布签名：沿用与历史版本相同的 debug.keystore，保证用户可直接覆盖安装、不掉登录态。
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 代码压缩 + 资源压缩，显著减小 dex 与资源体积。
+            // 反射 / JNI / 序列化相关类已在 proguard-rules.pro 中保留，功能不回退。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Keyboard
@@ -36,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,8 @@ import com.remoteby.app.R
 import com.remoteby.app.util.FrameCapture
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.ui.components.ImeBridge
+import com.remoteby.app.ui.components.Responsive
+import com.remoteby.app.ui.components.SessionLogOverlay
 import com.remoteby.app.ui.components.TouchpadArea
 import com.remoteby.app.ui.components.rememberImeBridgeController
 import com.remoteby.app.data.ConnectionProfile
@@ -59,6 +63,7 @@ import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.rdp.RdpState
 import com.remoteby.app.rdp.RdpSurfaceView
 import com.remoteby.app.rdp.RdpViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,7 +82,11 @@ fun RdpRoute(
         LaunchedEffect(profile.id) { vm.connect(profile) }
         RdpScreen(
             vm = vm, profile = profile,
+            repository = repository,
             viewScaleMode = settings.viewScaleMode,
+            inputMode = settings.rdpInputMode,
+            pointerSpeed = settings.rdpPointerSpeed,
+            debugLog = settings.rdpDebugLog,
             onBack = onBack, onSettings = onSettings
         )
     } else {
@@ -94,10 +103,15 @@ fun RdpRoute(
 fun RdpScreen(
     vm: RdpViewModel,
     profile: ConnectionProfile,
+    repository: ConnectionRepository,
     viewScaleMode: String = "fit",
+    inputMode: String = "absolute",
+    pointerSpeed: Int = 100,
+    debugLog: Boolean = false,
     onBack: () -> Unit,
     onSettings: () -> Unit = {}
 ) {
+    val scope = rememberCoroutineScope()
     val state by vm.state.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val frameW by vm.frameW.collectAsStateWithLifecycle()
@@ -113,6 +127,9 @@ fun RdpScreen(
     var trackpadEnabled by remember { mutableStateOf(false) }
     // 独立触摸板虚拟指针坐标（进入时用画面中心初始化）
     var padPointer by remember { mutableStateOf(0 to 0) }
+    // 小触摸板悬浮在画面右侧，比例固定不随横竖屏拉伸；顶部手柄可拖动位置
+    val padWidth = 152.dp
+    val padHeight = 108.dp
     // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
     val ime = rememberImeBridgeController()
     val context = LocalContext.current
@@ -176,6 +193,8 @@ fun RdpScreen(
                         RdpSurfaceView(ctx).apply {
                             setFrameSource(vm.frameSource)
                             setScaleMode(viewScaleMode)
+                            setPointerInputMode(inputMode)
+                            setPointerSpeed(pointerSpeed)
                             setOnPointerListener { x, y, mask -> vm.sendPointer(x, y, mask) }
                             surfaceRef.value = this
                         }
@@ -183,9 +202,17 @@ fun RdpScreen(
                     update = {
                         it.setFrameSource(vm.frameSource)
                         it.setScaleMode(viewScaleMode)
+                        it.setPointerInputMode(inputMode)
+                        it.setPointerSpeed(pointerSpeed)
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+                SessionLogOverlay(
+                    enabled = debugLog,
+                    tagPrefix = "RDP",
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+                )
+
                 if (state != RdpState.CONNECTED) {
                     Surface(color = Color.Black.copy(alpha = 0.7f), modifier = Modifier.fillMaxSize()) {
                         Column(
@@ -203,23 +230,31 @@ fun RdpScreen(
                         }
                     }
                 }
-            }
 
-            // 独立触摸板区域（笔记本手感）：滑动移动指针，轻点左键，长按右键
-            if (trackpadEnabled) {
-                TouchpadArea(
-                    onMove = { dx, dy ->
-                        val scale = (surfaceRef.value?.getDisplayScale() ?: 1f).coerceAtLeast(0.1f)
-                        val (px, py) = padPointer
-                        val nx = (px + dx / scale).toInt().coerceIn(0, (frameW - 1).coerceAtLeast(0))
-                        val ny = (py + dy / scale).toInt().coerceIn(0, (frameH - 1).coerceAtLeast(0))
-                        padPointer = nx to ny
-                        vm.movePointer(nx, ny)
-                    },
-                    onTap = { vm.mouseClick(1) },
-                    onLongPress = { vm.mouseClick(4) },
-                    onDoubleTap = { vm.mouseClick(1); vm.mouseClick(1) }
-                )
+                // 小触摸板悬浮在画面右侧，绘制在提示层之上：既可见也可拖动
+                if (trackpadEnabled) {
+                    com.remoteby.app.ui.components.MiniTouchpad(
+                        width = padWidth,
+                        height = padHeight,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                        onMove = { dx, dy ->
+                            val scale = (surfaceRef.value?.getDisplayScale() ?: 1f).coerceAtLeast(0.1f)
+                            val (px, py) = padPointer
+                            val nx = (px + dx / scale).toInt().coerceIn(0, (frameW - 1).coerceAtLeast(0))
+                            val ny = (py + dy / scale).toInt().coerceIn(0, (frameH - 1).coerceAtLeast(0))
+                            padPointer = nx to ny
+                            vm.movePointer(nx, ny)
+                        },
+                        onLeftClick = { vm.mouseClick(1) },
+                        onRightClick = { vm.mouseClick(4) },
+                        onScroll = { dy ->
+                            val button = if (dy < 0) 8 else 16
+                            val times = (kotlin.math.abs(dy) / 12f).toInt().coerceIn(1, 4)
+                            repeat(times) { vm.mouseClick(button) }
+                        },
+                        onClose = { trackpadEnabled = false }
+                    )
+                }
             }
 
             // 控制栏：折叠/键盘/鼠标菜单/快捷键菜单/独立触摸板（与 VNC 对齐）
@@ -275,6 +310,20 @@ fun RdpScreen(
                     onClick = { trackpadEnabled = !trackpadEnabled },
                     label = { Text(stringResource(R.string.remote_trackpad)) }
                 )
+                // 输入模式切换与弹出键盘按钮同栏（与 VNC 对齐）
+                Text(stringResource(R.string.remote_input_label), style = MaterialTheme.typography.labelSmall)
+                listOf(
+                    "absolute" to "点按",
+                    "relative" to "画板滑动"
+                ).forEach { (id, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = inputMode == id,
+                        onClick = {
+                            if (inputMode != id) scope.launch { repository.setRdpInputMode(id) }
+                        },
+                        label = { Text(label) }
+                    )
+                }
             }
 
             // 鼠标菜单（与 VNC 一致）
@@ -363,7 +412,7 @@ private fun RdpKeyBar(vm: RdpViewModel, layout: String, onLayoutChange: (String)
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             RdpKey("Esc", KeyEvent.KEYCODE_ESCAPE, vm)
@@ -382,7 +431,7 @@ private fun RdpKeyBar(vm: RdpViewModel, layout: String, onLayoutChange: (String)
 
         if (layout == "full") {
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 RdpKey("Del", KeyEvent.KEYCODE_DEL, vm)

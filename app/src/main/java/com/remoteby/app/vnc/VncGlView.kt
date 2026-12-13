@@ -84,6 +84,10 @@ class VncGlView @JvmOverloads constructor(
 
     // ===== 输入模式状态 =====
     @Volatile private var inputMode = VncInputMode.MOUSE
+    @Volatile private var pointerSpeed = 1f
+    // 本地光标显隐：仅当弹出独立触摸板浮层（相对指针操作）时需要看见光标；
+    // 点击/鼠标/画板滑动模式下手指即指针，显示本地光标反而多余、易混淆。
+    @Volatile private var localCursorVisible = false
     private var lastTouchX = 0f
     private var lastTouchY = 0f
     private var downX = 0f
@@ -108,6 +112,7 @@ class VncGlView @JvmOverloads constructor(
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 userScale = (userScale * detector.scaleFactor).coerceIn(0.5f, 8f)
+                requestRender()
                 return true
             }
         })
@@ -126,9 +131,11 @@ class VncGlView @JvmOverloads constructor(
     init {
         setEGLContextClientVersion(2)
         setRenderer(renderer)
-        // CONTINUOUSLY 保证首帧与持续更新都能绘制；native 侧已做帧率节流。
-        renderMode = RENDERMODE_CONTINUOUSLY
-        setOnTouchListener { _, event -> handleTouch(event); true }
+        // 按需渲染：仅在新帧到达或用户交互时绘制，静止画面下 GL 线程休眠，不再每帧空转上传纹理。
+        // 相比 CONTINUOUSLY 满帧渲染，可显著降低 MT8183 等入门芯片的 GPU 占用、功耗与发热。
+        // 所有会改变画面的入口（帧回调 / 触摸 / 缩放 / 光标移动 / 尺寸 / 模式）均已 requestRender。
+        renderMode = RENDERMODE_WHEN_DIRTY
+        setOnTouchListener { _, event -> handleTouch(event); requestRender(); true }
     }
 
     override fun onAttachedToWindow() {
@@ -178,9 +185,22 @@ class VncGlView @JvmOverloads constructor(
             virtualX = frameW / 2
             virtualY = frameH / 2
         }
+        requestRender()
     }
 
     fun getInputMode(): VncInputMode = inputMode
+
+    /** 本地光标显隐：仅弹出触摸板浮层时显示，其余输入模式隐藏。 */
+    fun setLocalCursorVisible(visible: Boolean) {
+        if (localCursorVisible == visible) return
+        localCursorVisible = visible
+        requestRender()
+    }
+
+    /** 相对指针速度：100=原速，范围 25%~250%。 */
+    fun setPointerSpeed(percent: Int) {
+        pointerSpeed = (percent.coerceIn(25, 250) / 100f)
+    }
 
     /**
      * 独立触摸板区域调用：按当前显示缩放把屏幕位移折算为远端像素，移动虚拟指针。
@@ -197,8 +217,8 @@ class VncGlView @JvmOverloads constructor(
             AppLogger.w("VNC-触摸板", "movePointerRelative: scale<=0 丢弃 dx=$dx dy=$dy frame=${frameW}x${frameH}")
             return
         }
-        accumX += dx / scale
-        accumY += dy / scale
+        accumX += dx * pointerSpeed / scale
+        accumY += dy * pointerSpeed / scale
         val stepX = accumX.toInt()
         val stepY = accumY.toInt()
         if (stepX == 0 && stepY == 0) {
@@ -221,6 +241,8 @@ class VncGlView @JvmOverloads constructor(
         }
         if (throttled) AppLogger.i("VNC-触摸板",
             "movePointerRelative: dx=$dx dy=$dy scale=$scale step=$stepX,$stepY => ($virtualX,$virtualY) engine=${eng != null} listener=${listener != null}")
+        // 按需渲染下光标位置变化需主动请求重绘，否则本地光标会“停住”
+        requestRender()
     }
 
     fun notifyFrameUpdated() {
@@ -321,8 +343,8 @@ class VncGlView @JvmOverloads constructor(
                         // 符合“拖动画面”的直觉；如需指针对称跟随，把下面的负号去掉即可。
                         val scale = currentScale()
                         if (scale > 0f) {
-                            accumX += -dx / scale
-                            accumY += -dy / scale
+                            accumX += -dx * pointerSpeed / scale
+                            accumY += -dy * pointerSpeed / scale
                             val stepX = accumX.toInt()
                             val stepY = accumY.toInt()
                             if (stepX != 0 || stepY != 0) {
@@ -501,7 +523,7 @@ class VncGlView @JvmOverloads constructor(
             // alpha 混合，让透明像素透出底层画面，画完立即恢复，避免影响下一帧的帧缓冲绘制。
             try {
                 val ci = client.cursorInfo
-                if (ci.width > 0 && ci.height > 0) {
+                if (localCursorVisible && ci.width > 0 && ci.height > 0) {
                     val blendWasEnabled = GLES20.glIsEnabled(GLES20.GL_BLEND)
                     val srcFactor = IntArray(1)
                     val dstFactor = IntArray(1)

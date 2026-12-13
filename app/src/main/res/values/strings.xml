@@ -133,7 +133,7 @@
     <string name="settings_view_scale_fill">填充（裁切铺满）</string>
     <string name="settings_view_scale_stretch">拉伸（铺满变形）</string>
     <string name="settings_view_scale_original">原始 1:1</string>
-    <string name="settings_view_scale_hint">对 VNC / RDP / 串流画面生效</string>
+    <string name="settings_view_scale_hint">适应=完整显示不裁切；填充=铺满屏幕并裁切边缘；拉伸=铺满但可能变形；原始=保持远程分辨率 1:1。对 VNC / RDP / 串流画面生效</string>
     <string name="settings_keyboard_mode">VNC 键盘布局</string>
     <string name="settings_keyboard_simple">简洁</string>
     <string name="settings_keyboard_full">完整</string>

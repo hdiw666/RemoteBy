@@ -84,6 +84,7 @@ fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var showManualColorDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
+    var showScaleDialog by remember { mutableStateOf(false) }
     var showKeyboardDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -189,6 +190,14 @@ fun SettingsScreen(
                     supportingContent = { Text(terminalFontLabel(settings.terminalFont)) },
                     leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
                     modifier = Modifier.clickable { showFontDialog = true }
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_terminal_scale)) },
+                    supportingContent = { Text(terminalScaleLabel(settings.terminalScale)) },
+                    leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
+                    modifier = Modifier.clickable { showScaleDialog = true }
                 )
             }
             item {
@@ -369,6 +378,16 @@ fun SettingsScreen(
             selected = settings.terminalFont,
             onSelect = { scope.launch { repository.setTerminalFont(it) } },
             onDismiss = { showFontDialog = false }
+        )
+    }
+
+    if (showScaleDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.settings_terminal_scale),
+            options = listOf(70, 85, 100, 115, 130, 150).map { it to terminalScaleLabel(it) },
+            selected = settings.terminalScale,
+            onSelect = { scope.launch { repository.setTerminalScale(it) } },
+            onDismiss = { showScaleDialog = false }
         )
     }
 
@@ -598,6 +617,17 @@ private fun darkModeLabel(value: Boolean?): String = when (value) {
     null -> stringResource(R.string.settings_dark_follow)
     false -> stringResource(R.string.settings_dark_light)
     true -> stringResource(R.string.settings_dark_dark)
+}
+
+@Composable
+private fun terminalScaleLabel(percent: Int): String = when (percent) {
+    70 -> stringResource(R.string.settings_scale_70)
+    85 -> stringResource(R.string.settings_scale_85)
+    100 -> stringResource(R.string.settings_scale_100)
+    115 -> stringResource(R.string.settings_scale_115)
+    130 -> stringResource(R.string.settings_scale_130)
+    150 -> stringResource(R.string.settings_scale_150)
+    else -> "$percent%"
 }
 
 private fun terminalFontLabel(id: String): String = when (id) {

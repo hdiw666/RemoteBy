@@ -30,7 +30,7 @@ data class TerminalCell(val char: Char, val style: TerminalStyle)
  *   必须按完整码点解码，否则会显示成 3 个乱码字符。字节流可能跨多次 feed 分片，
  *   因此解码器是有状态的。
  */
-class TerminalEmulator(private val cols: Int = 64, private val rows: Int = 32) {
+class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
 
     private var cells = emptyGrid()
     private var cursorX = 0
@@ -243,6 +243,25 @@ class TerminalEmulator(private val cols: Int = 64, private val rows: Int = 32) {
         cursorY = 0
         utf8Expected = 0
         utf8Count = 0
+    }
+
+    /**
+     * 运行时改变终端网格尺寸（用户调节字号比例时调用），尽量保留已有内容：
+     * 逐行按新列数截断/补空格，行数变化则扩容或裁剪。光标夹到新边界内。
+     */
+    fun resize(newCols: Int, newRows: Int) {
+        if (newCols == cols && newRows == rows) return
+        val old = cells
+        cols = newCols
+        rows = newRows
+        cells = Array(rows) { y ->
+            Array(cols) { x ->
+                if (y < old.size && x < old[y].size) old[y][x]
+                else TerminalCell(' ', TerminalStyle())
+            }
+        }
+        cursorX = cursorX.coerceIn(0, cols - 1)
+        cursorY = cursorY.coerceIn(0, rows - 1)
     }
 
     private fun emptyGrid(): Array<Array<TerminalCell>> =

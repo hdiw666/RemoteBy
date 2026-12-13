@@ -104,6 +104,13 @@
     <string name="settings_terminal_font">终端字体</string>
     <string name="settings_terminal_font_desc">Nerd Font 支持 p10k 图标符号</string>
     <string name="settings_font_system">系统等宽</string>
+    <string name="settings_terminal_scale">终端字号比例</string>
+    <string name="settings_scale_70">70% · 很小（显示更多行）</string>
+    <string name="settings_scale_85">85% · 较小</string>
+    <string name="settings_scale_100">100% · 标准</string>
+    <string name="settings_scale_115">115% · 较大</string>
+    <string name="settings_scale_130">130% · 大</string>
+    <string name="settings_scale_150">150% · 很大（显示更少行）</string>
     <string name="settings_keyboard_mode">VNC 键盘布局</string>
     <string name="settings_keyboard_simple">简洁</string>
     <string name="settings_keyboard_full">完整</string>

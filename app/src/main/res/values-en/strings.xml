@@ -104,6 +104,13 @@
     <string name="settings_terminal_font">Terminal font</string>
     <string name="settings_terminal_font_desc">Nerd Font renders p10k icons</string>
     <string name="settings_font_system">System monospace</string>
+    <string name="settings_terminal_scale">Terminal font scale</string>
+    <string name="settings_scale_70">70% · Tiny (more lines)</string>
+    <string name="settings_scale_85">85% · Small</string>
+    <string name="settings_scale_100">100% · Normal</string>
+    <string name="settings_scale_115">115% · Large</string>
+    <string name="settings_scale_130">130% · Larger</string>
+    <string name="settings_scale_150">150% · Huge (fewer lines)</string>
     <string name="settings_keyboard_mode">VNC keyboard layout</string>
     <string name="settings_keyboard_simple">Compact</string>
     <string name="settings_keyboard_full">Full</string>

@@ -27,6 +27,8 @@ class SshViewModel : ViewModel() {
     /** 终端实际使用的列数，供渲染字号反推（与 emulator 网格同值）。 */
     private val _termCols = MutableStateFlow(TERM_COLS)
     val termCols = _termCols.asStateFlow()
+    /** 当前行数，resize 时与列数一起更新。 */
+    private var currentRows = TERM_ROWS
     /** 终端缓冲区被主线程(connect)与 shell 读取线程共同访问，需加锁保护 */
     private val emulatorLock = Any()
     private var manager: SshManager? = null
@@ -87,6 +89,7 @@ class SshViewModel : ViewModel() {
         disconnect()
         synchronized(emulatorLock) {
             _termCols.value = cols
+            currentRows = rows
             emulator = TerminalEmulator(cols, rows)
         }
         feedAndPublish("Connecting to ${profile.username}@${profile.host}:${profile.port} ...\r\n".toByteArray(Charsets.UTF_8))
@@ -115,6 +118,22 @@ class SshViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             m.connect(cols, rows)
         }
+    }
+
+    /**
+     * 用户实时调节终端字号比例：按新列数重建本地网格（保留内容）并通知远端 PTY 改变窗口大小，
+     * 两者同步更新后字号按新列数反推，画面立即匹配，无需断开重连。
+     */
+    fun resizeTerminal(cols: Int) {
+        val safeCols = cols.coerceIn(20, 160)
+        if (safeCols == _termCols.value) return
+        synchronized(emulatorLock) {
+            emulator.resize(safeCols, currentRows)
+            _termCols.value = safeCols
+            _lines.value = emulator.getLines()
+        }
+        appendLog("VM.resizeTerminal: cols=$safeCols")
+        manager?.resize(safeCols, currentRows)
     }
 
     // Termux 风格粘滞修饰键：点击后置位，配合下一次手机键盘输入生效

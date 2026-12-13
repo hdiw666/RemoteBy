@@ -26,6 +26,7 @@ data class AppSettings(
     val manualTheme: String = "purple",    // 手动取色：purple/blue/teal/green/orange/pink/red/indigo
     val terminalFont: String = "meslo_nf", // 默认用内置 Meslo Nerd Font：p10k 的 powerline/图标可正常显示，不再是方框
                                            // 可选：system / jetbrains_nf / meslo_nf / noto_sans / ubuntu_mono
+    val terminalScale: Int = 100,          // 终端字号比例（百分比）：70~150，用户可调，实时生效
     val vncKeyboardMode: String = "win",   // simple / win / linux / mac
     val vncQuality: Int = 1,               // 0=高清 1=均衡 2=流畅 3=省电
     val vncInputMode: String = "mouse",    // mouse / touchpad / click
@@ -43,6 +44,7 @@ class ConnectionRepository(private val context: Context) {
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
     private val manualThemeKey = stringPreferencesKey("manual_theme")
     private val terminalFontKey = stringPreferencesKey("terminal_font")
+    private val terminalScaleKey = intPreferencesKey("terminal_scale")
     private val vncKeyboardModeKey = stringPreferencesKey("vnc_keyboard_mode")
     private val vncQualityKey = intPreferencesKey("vnc_quality")
     private val vncInputModeKey = stringPreferencesKey("vnc_input_mode")
@@ -81,6 +83,7 @@ class ConnectionRepository(private val context: Context) {
             dynamicColor = prefs[dynamicColorKey] ?: true,
             manualTheme = prefs[manualThemeKey] ?: "purple",
             terminalFont = prefs[terminalFontKey] ?: "meslo_nf",
+            terminalScale = (prefs[terminalScaleKey] ?: 100).coerceIn(70, 150),
             vncKeyboardMode = prefs[vncKeyboardModeKey] ?: "win",
             vncQuality = prefs[vncQualityKey] ?: 1,
             vncInputMode = prefs[vncInputModeKey] ?: "mouse",
@@ -136,6 +139,10 @@ class ConnectionRepository(private val context: Context) {
 
     suspend fun setTerminalFont(id: String) {
         context.appDataStore.edit { prefs -> prefs[terminalFontKey] = id }
+    }
+
+    suspend fun setTerminalScale(percent: Int) {
+        context.appDataStore.edit { prefs -> prefs[terminalScaleKey] = percent.coerceIn(70, 150) }
     }
 
     suspend fun setVncKeyboardMode(mode: String) {

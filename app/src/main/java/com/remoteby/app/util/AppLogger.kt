@@ -50,7 +50,7 @@ object AppLogger {
         if (appCtx != null) return
         appCtx = ctx.applicationContext
         refreshFile()
-        i(TAG, "==== 会话启动 ==== version=1.5.0 ====")
+        i(TAG, "==== 会话启动 ==== version=1.5.0fix1 ====")
         pruneOldLogs()
     }
 

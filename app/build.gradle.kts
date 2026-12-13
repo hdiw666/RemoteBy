@@ -15,8 +15,8 @@ android {
         // v7a/universal=21（兼容 Android 5.0+ 老设备，运行库最低支持版本）。
         minSdk = 21
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.5.0"
+        versionCode = 21
+        versionName = "1.5.0fix1"
 
         // 只保留应用支持的语言资源，剔除依赖库（Compose/okhttp 等）自带的数十种语言字符串，
         // 对 debug/release 均生效，安全且能减小资源体积。

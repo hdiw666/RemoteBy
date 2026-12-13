@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -261,7 +262,7 @@ fun SshRoute(
                 }
                 IconButton(onClick = { functionTab = 2 }) {
                     Icon(
-                        Icons.Default.PowerSettingsNew,
+                        Icons.Default.SwapHoriz,
                         contentDescription = stringResource(R.string.ssh_tab_tunnel),
                         tint = if (functionTab == 2) MaterialTheme.colorScheme.primary
                                else MaterialTheme.colorScheme.onSurfaceVariant

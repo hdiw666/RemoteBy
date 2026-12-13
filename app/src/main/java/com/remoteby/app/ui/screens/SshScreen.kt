@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -47,6 +48,8 @@ import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -136,10 +139,32 @@ fun SshRoute(
     // connections 由 DataStore 异步加载，初始为空；必须把“查找到的 profile”作为 key，
     // 否则 profileId 不变时 effect 不会重跑，会话永远打不开（表现为“连接配置不存在”）。
     val initialProfile = connections.find { it.id == profileId }
+
+    // 分屏窗格分配：顶部可选择每个窗格显示哪个会话；点击窗格决定输入焦点。
+    var paneAId by remember { mutableStateOf<String?>(null) }
+    var paneBId by remember { mutableStateOf<String?>(null) }
+    var focusedPane by remember { mutableIntStateOf(1) } // 1=左/上窗格，2=右/下窗格
+    var panePickerFor by remember { mutableIntStateOf(0) } // 0=无，1=窗格A，2=窗格B
+    var everOpened by remember { mutableStateOf(false) }
+
     LaunchedEffect(initialProfile) {
         if (initialProfile != null && store.sessions.isEmpty()) {
             store.open(initialProfile)
+            everOpened = true
         }
+    }
+
+    // 已打开过会话后，若最后一个标签被用户关闭，直接退出 SSH 界面回到主页。
+    LaunchedEffect(store.sessions.size, everOpened) {
+        if (everOpened && store.sessions.isEmpty()) onBack()
+    }
+
+    // 窗格所指会话被关闭时，自动改指派到仍存在的会话，避免分屏空白。
+    val sessionIdsKey = store.sessions.joinToString(",") { it.id }
+    LaunchedEffect(sessionIdsKey) {
+        val ids = store.sessions.map { it.id }
+        if (paneAId !in ids) paneAId = store.activeId ?: ids.getOrNull(0)
+        if (paneBId !in ids || paneBId == paneAId) paneBId = ids.firstOrNull { it != paneAId }
     }
 
     // 整个页面真正离开时才断开所有会话（切换标签不触发）
@@ -148,10 +173,15 @@ fun SshRoute(
     }
 
     if (store.sessions.isEmpty()) {
-        Scaffold(topBar = { TopAppBar(title = { Text("SSH") }) }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                if (connections.isEmpty()) CircularProgressIndicator()
-                else Text(stringResource(R.string.status_profile_missing))
+        if (everOpened) {
+            // 最后一个标签已关闭，正在退出，显示中性空白避免闪现"配置不存在"。
+            Box(Modifier.fillMaxSize())
+        } else {
+            Scaffold(topBar = { TopAppBar(title = { Text("SSH") }) }) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    if (connections.isEmpty() || initialProfile != null) CircularProgressIndicator()
+                    else Text(stringResource(R.string.status_profile_missing))
+                }
             }
         }
         return
@@ -204,46 +234,83 @@ fun SshRoute(
 
         val active = store.get(store.activeId)
         val splitMode = settings.sshSplitMode
-        val canSplit = splitMode != "none" && store.sessions.size >= 2 && active != null
-        if (canSplit && active != null) {
-            // 分屏模式：主窗格=当前激活会话，副窗格=另一个会话；中间分隔条可拖动调整比例。
-            val primary = active
-            val secondary = store.sessions.firstOrNull { it.id != primary.id } ?: primary
+        val canSplit = splitMode != "none" && store.sessions.size >= 2
+        if (canSplit) {
+            // 分屏只分终端（不再给每个窗格套完整操作页/TopBar/TabRow）。
+            // 顶部选择器决定每个窗格显示哪个会话；点击窗格决定输入焦点。
+            val paneA = store.get(paneAId) ?: store.sessions[0]
+            val paneB = store.get(paneBId) ?: store.sessions.firstOrNull { it.id != paneA.id } ?: paneA
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                }
+                PaneSessionSelector(stringResource(R.string.ssh_pane_a), store.sessions, paneA.id) { id ->
+                    val oldA = paneA.id
+                    paneAId = id
+                    if (paneBId == id) paneBId = oldA // 选到另一窗格的会话则互换，避免两窗格共用同一会话
+                }
+                PaneSessionSelector(stringResource(R.string.ssh_pane_b), store.sessions, paneB.id) { id ->
+                    val oldB = paneB.id
+                    paneBId = id
+                    if (paneAId == id) paneAId = oldB
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
+                }
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.PowerSettingsNew, contentDescription = stringResource(R.string.action_disconnect))
+                }
+            }
+
             var ratio by remember(settings.sshSplitRatio) { mutableFloatStateOf(settings.sshSplitRatio) }
             var mainAxisPx by remember { mutableFloatStateOf(0f) }
             val dragAdjust: (Float) -> Unit = { deltaPx ->
-                // deltaPx 为沿主轴的像素位移，按容器尺寸折算为比例变化
                 if (mainAxisPx > 0f) ratio = (ratio + deltaPx / mainAxisPx).coerceIn(0.2f, 0.8f)
             }
+            val persistRatio: () -> Unit = { scope.launch { repository.setSshSplitRatio(ratio) }; Unit }
             if (splitMode == "horizontal") {
+                val aFrac = ratio
+                val bFrac = 1f - ratio
                 Row(modifier = Modifier.weight(1f).fillMaxWidth().onSizeChanged { mainAxisPx = it.width.toFloat() }) {
-                    Box(modifier = Modifier.weight(ratio)) {
-                        key(primary.id) {
-                            SessionHost(primary, repository, settings, onBack, onSettings, widthFraction = ratio)
+                    Box(modifier = Modifier.weight(aFrac)) {
+                        key(paneA.id) {
+                            SessionHost(paneA, repository, settings, onBack, onSettings,
+                                widthFraction = aFrac, terminalOnly = true,
+                                focused = focusedPane == 1, onFocus = { focusedPane = 1 })
                         }
                     }
-                    SplitDivider(horizontal = true, onDrag = dragAdjust, onDragEnd = {
-                        scope.launch { repository.setSshSplitRatio(ratio) }
-                    })
-                    Box(modifier = Modifier.weight(1f - ratio)) {
-                        key(secondary.id) {
-                            SessionHost(secondary, repository, settings, onBack, onSettings, widthFraction = 1f - ratio)
+                    SplitDivider(horizontal = true, onDrag = dragAdjust, onDragEnd = persistRatio)
+                    Box(modifier = Modifier.weight(bFrac)) {
+                        key(paneB.id) {
+                            SessionHost(paneB, repository, settings, onBack, onSettings,
+                                widthFraction = bFrac, terminalOnly = true,
+                                focused = focusedPane == 2, onFocus = { focusedPane = 2 })
                         }
                     }
                 }
             } else { // vertical
                 Column(modifier = Modifier.weight(1f).fillMaxWidth().onSizeChanged { mainAxisPx = it.height.toFloat() }) {
                     Box(modifier = Modifier.weight(ratio).fillMaxWidth()) {
-                        key(primary.id) {
-                            SessionHost(primary, repository, settings, onBack, onSettings, widthFraction = 1f)
+                        key(paneA.id) {
+                            SessionHost(paneA, repository, settings, onBack, onSettings,
+                                widthFraction = 1f, terminalOnly = true,
+                                focused = focusedPane == 1, onFocus = { focusedPane = 1 })
                         }
                     }
-                    SplitDivider(horizontal = false, onDrag = dragAdjust, onDragEnd = {
-                        scope.launch { repository.setSshSplitRatio(ratio) }
-                    })
+                    SplitDivider(horizontal = false, onDrag = dragAdjust, onDragEnd = persistRatio)
                     Box(modifier = Modifier.weight(1f - ratio).fillMaxWidth()) {
-                        key(secondary.id) {
-                            SessionHost(secondary, repository, settings, onBack, onSettings, widthFraction = 1f)
+                        key(paneB.id) {
+                            SessionHost(paneB, repository, settings, onBack, onSettings,
+                                widthFraction = 1f, terminalOnly = true,
+                                focused = focusedPane == 2, onFocus = { focusedPane = 2 })
                         }
                     }
                 }
@@ -290,6 +357,33 @@ fun SshRoute(
     }
 }
 
+/** 分屏顶部窗格会话选择器：点开下拉列表选择该窗格显示哪个会话。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PaneSessionSelector(
+    label: String,
+    sessions: List<SshSessionStore.Session>,
+    selectedId: String?,
+    onSelect: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = sessions.find { it.id == selectedId }
+    Box {
+        androidx.compose.material3.AssistChip(
+            onClick = { expanded = true },
+            label = { Text("$label: ${selected?.displayName ?: "—"}") }
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            sessions.forEach { s ->
+                DropdownMenuItem(
+                    text = { Text(s.displayName) },
+                    onClick = { onSelect(s.id); expanded = false }
+                )
+            }
+        }
+    }
+}
+
 /** 分屏中间分隔条：可沿主轴拖动，松手后由调用方持久化比例。 */
 @Composable
 private fun SplitDivider(
@@ -322,7 +416,10 @@ private fun SessionHost(
     settings: AppSettings,
     onBack: () -> Unit,
     onSettings: () -> Unit,
-    widthFraction: Float = 1f   // 窗格宽度占整屏比例：普通模式 1f，分屏模式为对应分割比例
+    widthFraction: Float = 1f,  // 窗格宽度占整屏比例：普通模式 1f，分屏模式为对应分割比例
+    terminalOnly: Boolean = false, // 分屏时为 true：只渲染终端，不套 TopAppBar/TabRow
+    focused: Boolean = true,       // 分屏时输入焦点是否在本窗格
+    onFocus: () -> Unit = {}       // 点击窗格时取得输入焦点
 ) {
     val vm = session.vm
     val scope = rememberCoroutineScope()
@@ -345,11 +442,38 @@ private fun SessionHost(
     LaunchedEffect(termCols) {
         if (vm.state.value != SshState.IDLE) vm.resizeTerminal(termCols)
     }
-    SshScreen(
-        vm = vm, profile = session.profile, settings = settings,
-        onBack = onBack, onSettings = onSettings,
-        paneWidthDp = paneWidthDp
-    )
+
+    if (terminalOnly) {
+        // 分屏窗格：只有终端本体，无独立 TopAppBar/TabRow；焦点窗格带高亮边框，
+        // 点击任意窗格即把输入焦点（隐藏 EditText）交给它，键盘只发往该会话。
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onFocus() }
+        ) {
+            TerminalTab(
+                vm = vm,
+                fontId = settings.terminalFont,
+                debugLog = false, // 分屏窗格不显示诊断日志面板，避免挤占终端空间
+                widthPercent = settings.terminalWidth,
+                paneWidthDp = paneWidthDp
+            )
+        }
+    } else {
+        SshScreen(
+            vm = vm, profile = session.profile, settings = settings,
+            onBack = onBack, onSettings = onSettings,
+            paneWidthDp = paneWidthDp
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

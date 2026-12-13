@@ -44,11 +44,11 @@ class AvncVncEngine(
     fun connect() {
         disconnect()
         running.set(true)
-        listener.onState(VncState.CONNECTING, "正在连接 $host:$port")
+        listener.onState(VncState.CONNECTING, L10n.pick("正在连接", "Connecting to") + " $host:$port")
         try {
             VncClient.loadLibrary()
         } catch (t: Throwable) {
-            listener.onState(VncState.ERROR, "加载 VNC 内核失败: ${t.message}")
+            listener.onState(VncState.ERROR, L10n.pick("加载 VNC 内核失败", "Failed to load VNC core") + ": ${t.message}")
             return
         }
         thread = Thread({
@@ -58,10 +58,10 @@ class AvncVncEngine(
                 // securityType=0 自动协商；useLocalCursor=true；imageQuality 映射；
                 // useRawEncoding=false 让 libvncclient 自选高效编码（含 Tight/ZRLE）
                 c.configure(0, true, quality.coerceIn(0, 9), false)
-                listener.onState(VncState.CONNECTING, "正在握手 $host:$port")
+                listener.onState(VncState.CONNECTING, L10n.pick("正在握手", "Handshaking with") + " $host:$port")
                 c.connect(host, port)
                 AppLogger.i("VNC", "native 握手完成 connected=${c.connected}")
-                listener.onState(VncState.CONNECTED, "已连接 $host:$port")
+                listener.onState(VncState.CONNECTED, L10n.pick("已连接", "Connected to") + " $host:$port")
                 // 主动请求首帧：部分服务端不会在握手后主动推送，需显式请求才会出画面
                 try { c.refreshFrameBuffer() } catch (_: Throwable) {}
                 while (running.get()) {
@@ -76,7 +76,7 @@ class AvncVncEngine(
             } finally {
                 try { c.cleanup() } catch (_: Throwable) {}
                 client = null
-                if (running.get()) listener.onState(VncState.DISCONNECTED, "已断开")
+                if (running.get()) listener.onState(VncState.DISCONNECTED, L10n.pick("已断开", "Disconnected"))
                 running.set(false)
             }
         }, "VNC-AVNC-Engine").apply { isDaemon = true; start() }
@@ -93,7 +93,7 @@ class AvncVncEngine(
         if (t != null && t.isAlive && t !== Thread.currentThread()) {
             try { t.join(800) } catch (_: InterruptedException) {}
         }
-        listener.onState(VncState.DISCONNECTED, "已断开")
+        listener.onState(VncState.DISCONNECTED, L10n.pick("已断开", "Disconnected"))
     }
 
     fun sendPointer(x: Int, y: Int, mask: Int) {

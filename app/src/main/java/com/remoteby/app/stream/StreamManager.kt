@@ -98,7 +98,7 @@ class StreamManager(private val context: Context) {
 
     /** 获取主机信息（HTTPS/HTTP serverinfo）。 IO 操作，需在后台线程调用。 */
     suspend fun fetchHostInfo(host: String, port: Int): HostInfo = withContext(Dispatchers.IO) {
-        if (!ensureNative()) throw IllegalStateException("native 核心库加载失败")
+        if (!ensureNative()) throw IllegalStateException(L10n.pick("native 核心库加载失败", "Failed to load native core library"))
         val cert = loadCert(host, port)
         val http = newHttp(host, port, cert)
         val serverInfo = http.getServerInfo(true)
@@ -168,7 +168,7 @@ class StreamManager(private val context: Context) {
         listener: StreamListener,
         scaleMode: String = "fit"
     ) = withContext(Dispatchers.IO) {
-        if (!ensureNative()) throw IllegalStateException("native 核心库加载失败")
+        if (!ensureNative()) throw IllegalStateException(L10n.pick("native 核心库加载失败", "Failed to load native core library"))
         stopStreamInternal()
 
         val cert = loadCert(host, port)

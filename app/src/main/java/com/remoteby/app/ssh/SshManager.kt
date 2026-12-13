@@ -150,18 +150,18 @@ class SshManager(private val profile: ConnectionProfile) {
 
             Thread({
                 val buf = ByteArray(8192)
-                var reason = "shell 读取结束"
+                var reason = L10n.pick("shell 读取结束", "shell read ended")
                 try {
                     val input = ch.inputStream
                     log("shell reader: 开始读取，流可用")
                     while (running.get()) {
                         val n = input.read(buf)
-                        if (n < 0) { reason = "服务端关闭了 shell（EOF）"; break }
+                        if (n < 0) { reason = L10n.pick("服务端关闭了 shell（EOF）", "server closed the shell (EOF)"); break }
                         if (n > 0) onShellData?.invoke(buf.copyOf(n))
                     }
-                    if (running.get()) reason = "读取循环正常结束"
+                    if (running.get()) reason = L10n.pick("读取循环正常结束", "read loop ended normally")
                 } catch (e: Exception) {
-                    reason = "读取异常 ${e.javaClass.simpleName}: ${e.message}"
+                    reason = L10n.pick("读取异常", "read error") + " ${e.javaClass.simpleName}: ${e.message}"
                 } finally {
                     log("shell reader: 退出（$reason）isConnected=${ch.isConnected} isClosed=${ch.isClosed}")
                     if (running.getAndSet(false)) {

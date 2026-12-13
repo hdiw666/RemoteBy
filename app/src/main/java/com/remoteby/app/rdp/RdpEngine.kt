@@ -47,26 +47,26 @@ class RdpEngine(
     fun connect() {
         disconnect()
         running.set(true)
-        listener.onState(RdpState.CONNECTING, "正在连接 RDP $host:$port")
+        listener.onState(RdpState.CONNECTING, L10n.pick("正在连接 RDP", "Connecting to RDP") + " $host:$port")
         sessionThread = Thread({
             var created = false
             try {
                 inst = LibFreeRDP.newInstance(context.applicationContext)
                 created = inst != 0L
-                if (!created) throw RuntimeException("创建 FreeRDP 实例失败")
+                if (!created) throw RuntimeException(L10n.pick("创建 FreeRDP 实例失败", "Failed to create FreeRDP instance"))
 
                 val args = buildArgs()
                 if (!LibFreeRDP.parseArguments(inst, args)) {
-                    throw RuntimeException("解析 RDP 连接参数失败")
+                    throw RuntimeException(L10n.pick("解析 RDP 连接参数失败", "Failed to parse RDP connection parameters"))
                 }
 
-                listener.onState(RdpState.CONNECTING, "正在握手 $host:$port")
+                listener.onState(RdpState.CONNECTING, L10n.pick("正在握手", "Handshaking with") + " $host:$port")
                 val ok = LibFreeRDP.connect(inst)
                 if (!ok) {
                     val err = runCatching { LibFreeRDP.getLastErrorString(inst) }.getOrNull()
-                    throw RuntimeException(err ?: "RDP 连接失败")
+                    throw RuntimeException(err ?: L10n.pick("RDP 连接失败", "RDP connection failed"))
                 }
-                listener.onState(RdpState.CONNECTED, "已连接 $host:$port")
+                listener.onState(RdpState.CONNECTED, L10n.pick("已连接", "Connected to") + " $host:$port")
                 startGraphicsLoop()
             } catch (t: Throwable) {
                 if (running.get()) {
@@ -80,7 +80,7 @@ class RdpEngine(
                     runCatching { LibFreeRDP.free(inst) }
                 }
                 inst = 0L
-                if (running.get()) listener.onState(RdpState.DISCONNECTED, "已断开")
+                if (running.get()) listener.onState(RdpState.DISCONNECTED, L10n.pick("已断开", "Disconnected"))
                 running.set(false)
             }
         }, "RDP-FreeRDP-Engine").apply { isDaemon = true; start() }
@@ -150,7 +150,7 @@ class RdpEngine(
         if (t != null && t.isAlive && t !== Thread.currentThread()) {
             try { t.join(800) } catch (_: InterruptedException) {}
         }
-        listener.onState(RdpState.DISCONNECTED, "已断开")
+        listener.onState(RdpState.DISCONNECTED, L10n.pick("已断开", "Disconnected"))
     }
 
     // ============ 输入 ============
@@ -198,7 +198,7 @@ class RdpEngine(
     override fun OnConnectionSuccess(inst: Long) {}
 
     override fun OnConnectionFailure(inst: Long) {
-        if (running.get()) listener.onState(RdpState.ERROR, "RDP 连接失败")
+        if (running.get()) listener.onState(RdpState.ERROR, L10n.pick("RDP 连接失败", "RDP connection failed"))
     }
 
     override fun OnPreConnect(inst: Long) {}
@@ -207,7 +207,7 @@ class RdpEngine(
 
     override fun OnDisconnected(inst: Long) {
         running.set(false)
-        listener.onState(RdpState.DISCONNECTED, "远端已断开连接")
+        listener.onState(RdpState.DISCONNECTED, L10n.pick("远端已断开连接", "Remote host disconnected the connection"))
     }
 
     override fun OnSettingsChanged(inst: Long, width: Int, height: Int, bpp: Int) {}

@@ -1,5 +1,6 @@
 package com.remoteby.app.vnc
 
+import com.remoteby.app.util.L10n
 import com.remoteby.app.vnc.rfb.FrameSource
 import com.remoteby.app.vnc.rfb.OpenSourceVncEngine
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,7 +73,7 @@ class RfbClient(
         disconnect()
         running = true
         _state.value = VncState.CONNECTING
-        _message.value = "正在连接 $host:$port"
+        _message.value = L10n.pick("正在连接", "Connecting to") + " $host:$port"
         val eng = OpenSourceVncEngine(host, port, password, quality, callback)
         engine = eng
         thread = Thread({

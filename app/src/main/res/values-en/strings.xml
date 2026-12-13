@@ -125,7 +125,9 @@
     <string name="settings_ssh_split_none">No split (tab switch)</string>
     <string name="settings_ssh_split_vertical">Split vertically (top/bottom)</string>
     <string name="settings_ssh_split_horizontal">Split horizontally (left/right)</string>
-    <string name="settings_ssh_split_hint">Open two terminals, drag the divider to adjust the ratio</string>
+    <string name="settings_ssh_split_hint">Split terminals only; pick the session for each pane at the top, tap a pane to focus input, drag the divider to adjust the ratio</string>
+    <string name="ssh_pane_a">Pane 1</string>
+    <string name="ssh_pane_b">Pane 2</string>
     <string name="settings_view_scale">Picture scaling mode</string>
     <string name="settings_view_scale_fit">Fit (show all)</string>
     <string name="settings_view_scale_fill">Fill (crop to cover)</string>

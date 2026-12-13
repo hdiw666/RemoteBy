@@ -71,7 +71,7 @@ object UpdateChecker {
                 val release = json.decodeFromString<GithubRelease>(text)
                 val latest = normalize(release.tag_name)
                 if (latest.isEmpty()) {
-                    return@withContext UpdateResult.Failed("未找到版本信息")
+                    return@withContext UpdateResult.Failed(L10n.pick("未找到版本信息", "No version information found"))
                 }
                 if (isNewer(latest, currentVersion)) {
                     val url = release.html_url.ifBlank {

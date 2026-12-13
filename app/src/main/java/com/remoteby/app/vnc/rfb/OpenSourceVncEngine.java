@@ -17,6 +17,7 @@ package com.remoteby.app.vnc.rfb;
 
 import android.graphics.Color;
 import android.util.Log;
+import com.remoteby.app.util.L10n;
 
 import java.io.IOException;
 import java.util.zip.Inflater;
@@ -112,7 +113,7 @@ public class OpenSourceVncEngine implements FrameSource {
      */
     public void run() throws Exception {
         maintainConnection = true;
-        callback.onState("connecting", "正在连接 " + host + ":" + port);
+        callback.onState("connecting", L10n.INSTANCE.pick("正在连接", "Connecting to") + " " + host + ":" + port);
         try {
             rfb = new RfbProto(host, port);
             // 1) 协议版本：必须先读服务端版本，再回写客户端版本（漏写会导致双方互相等待而卡在连接中）
@@ -141,7 +142,7 @@ public class OpenSourceVncEngine implements FrameSource {
                     rfb.authenticateDH("", password);
                     break;
                 default:
-                    throw new Exception("不支持的安全类型: " + secType);
+                    throw new Exception(L10n.INSTANCE.pick("不支持的安全类型: ", "Unsupported security type: ") + secType);
             }
             // 3) ClientInit
             rfb.writeClientInit();
@@ -152,7 +153,7 @@ public class OpenSourceVncEngine implements FrameSource {
             fbHeight = rfb.framebufferHeight;
             allocateFramebuffer(fbWidth, fbHeight);
             callback.onFrameSize(fbWidth, fbHeight);
-            callback.onState("connected", "已连接 " + fbWidth + "x" + fbHeight);
+            callback.onState("connected", L10n.INSTANCE.pick("已连接", "Connected") + " " + fbWidth + "x" + fbHeight);
 
             // 5) 设置像素格式（24bit 真彩）
             setPixelFormat();
@@ -170,27 +171,27 @@ public class OpenSourceVncEngine implements FrameSource {
             RfbProto r = rfb;
             if (r != null) r.close();
             rfb = null;
-            callback.onState("disconnected", "已断开");
+            callback.onState("disconnected", L10n.INSTANCE.pick("已断开", "Disconnected"));
         }
     }
 
     private String friendlyError(Exception e) {
         String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        if (m.contains("refused")) return "连接被拒绝，请确认 VNC 服务已启动";
+        if (m.contains("refused")) return L10n.INSTANCE.pick("连接被拒绝，请确认 VNC 服务已启动", "Connection refused. Please check the VNC service is running");
         if (m.contains("timeout") || e instanceof java.net.SocketTimeoutException)
-            return "连接超时，请检查主机与端口";
+            return L10n.INSTANCE.pick("连接超时，请检查主机与端口", "Connection timed out. Please check the host and port");
         if (m.contains("UnknownHost") || e instanceof java.net.UnknownHostException)
-            return "无法解析主机地址";
+            return L10n.INSTANCE.pick("无法解析主机地址", "Cannot resolve the host address");
         if (m.contains("auth") || m.contains("Auth") || m.contains("password"))
-            return "认证失败，请检查 VNC 密码";
+            return L10n.INSTANCE.pick("认证失败，请检查 VNC 密码", "Authentication failed. Please check the VNC password");
         return m;
     }
 
     private void allocateFramebuffer(int w, int h) {
-        if (w <= 0 || h <= 0) throw new IllegalArgumentException("非法帧缓冲尺寸 " + w + "x" + h);
+        if (w <= 0 || h <= 0) throw new IllegalArgumentException(L10n.INSTANCE.pick("非法帧缓冲尺寸 ", "Invalid framebuffer size ") + w + "x" + h);
         // 限制超大帧缓冲，避免异常尺寸直接 OOM
         final long MAX_PIXELS = 12L * 1024 * 1024; // 约 4K
-        if ((long) w * h > MAX_PIXELS) throw new IllegalArgumentException("帧缓冲尺寸过大: " + w + "x" + h);
+        if ((long) w * h > MAX_PIXELS) throw new IllegalArgumentException(L10n.INSTANCE.pick("帧缓冲尺寸过大: ", "Framebuffer too large: ") + w + "x" + h);
         fbWidth = w;
         fbHeight = h;
         framePixels = new int[w * h];
@@ -321,7 +322,7 @@ public class OpenSourceVncEngine implements FrameSource {
                     rfb.readTextChatMsg();
                     break;
                 default:
-                    throw new Exception("未知 RFB 消息类型 " + msgType);
+                    throw new Exception(L10n.INSTANCE.pick("未知 RFB 消息类型 ", "Unknown RFB message type ") + msgType);
             }
         }
     }
@@ -441,7 +442,7 @@ public class OpenSourceVncEngine implements FrameSource {
         if (valid) drawRect(x, y, w, h, pixel);
 
         int len = nSubrects * (bytesPerPixel + 8);
-        if (len < 0 || len > 64 * 1024 * 1024) throw new IOException("RRE 子矩形数异常: " + nSubrects);
+        if (len < 0 || len > 64 * 1024 * 1024) throw new IOException(L10n.INSTANCE.pick("RRE 子矩形数异常: ", "Invalid RRE subrect count: ") + nSubrects);
         if (len > rre_buf.length) rre_buf = new byte[len];
         rfb.readFully(rre_buf, 0, len);
         if (!valid) return;
@@ -468,7 +469,7 @@ public class OpenSourceVncEngine implements FrameSource {
         if (valid) drawRect(x, y, w, h, pixel);
 
         int len = nSubrects * (bytesPerPixel + 8);
-        if (len < 0 || len > 64 * 1024 * 1024) throw new IOException("CoRRE 子矩形数异常: " + nSubrects);
+        if (len < 0 || len > 64 * 1024 * 1024) throw new IOException(L10n.INSTANCE.pick("CoRRE 子矩形数异常: ", "Invalid CoRRE subrect count: ") + nSubrects);
         if (len > rre_buf.length) rre_buf = new byte[len];
         rfb.readFully(rre_buf, 0, len);
         if (!valid) return;
@@ -522,7 +523,7 @@ public class OpenSourceVncEngine implements FrameSource {
         int nSubrects = rfb.is.readUnsignedByte();
         int bufsize = nSubrects * 2;
         if ((subencoding & RfbProto.HextileSubrectsColoured) != 0) bufsize += nSubrects * bytesPerPixel;
-        if (bufsize < 0 || bufsize > 64 * 1024 * 1024) throw new IOException("Hextile 子矩形数异常");
+        if (bufsize < 0 || bufsize > 64 * 1024 * 1024) throw new IOException(L10n.INSTANCE.pick("Hextile 子矩形数异常", "Invalid Hextile subrect count"));
         if (rre_buf.length < bufsize) rre_buf = new byte[bufsize];
         rfb.readFully(rre_buf, 0, bufsize);
 
@@ -558,7 +559,7 @@ public class OpenSourceVncEngine implements FrameSource {
     private void handleZlibRect(int x, int y, int w, int h) throws Exception {
         boolean valid = validDraw(x, y, w, h);
         int nBytes = rfb.is.readInt();
-        if (nBytes < 0 || nBytes > 64 * 1024 * 1024) throw new IOException("Zlib 数据大小异常: " + nBytes);
+        if (nBytes < 0 || nBytes > 64 * 1024 * 1024) throw new IOException(L10n.INSTANCE.pick("Zlib 数据大小异常: ", "Invalid Zlib data size: ") + nBytes);
         if (zlibBuf == null || zlibBuf.length < nBytes) zlibBuf = new byte[nBytes * 2 + 1];
         rfb.readFully(zlibBuf, 0, nBytes);
         if (zlibInflater == null) zlibInflater = new Inflater();

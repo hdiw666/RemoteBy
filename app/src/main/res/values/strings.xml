@@ -125,7 +125,9 @@
     <string name="settings_ssh_split_none">不分屏（标签切换）</string>
     <string name="settings_ssh_split_vertical">上下分屏</string>
     <string name="settings_ssh_split_horizontal">左右分屏</string>
-    <string name="settings_ssh_split_hint">开启后打开两个终端，拖动中间分隔条调整比例</string>
+    <string name="settings_ssh_split_hint">开启后只分终端、顶部选择各窗格会话，点击窗格决定输入焦点，拖动分隔条调整比例</string>
+    <string name="ssh_pane_a">窗格 1</string>
+    <string name="ssh_pane_b">窗格 2</string>
     <string name="settings_view_scale">画面缩放模式</string>
     <string name="settings_view_scale_fit">适应（完整显示）</string>
     <string name="settings_view_scale_fill">填充（裁切铺满）</string>

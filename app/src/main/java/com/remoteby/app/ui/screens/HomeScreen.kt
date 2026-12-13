@@ -1,6 +1,9 @@
 package com.remoteby.app.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -162,7 +165,20 @@ fun HomeScreen(
                 }
             }
 
-            HorizontalPager(state = pagerState) { page ->
+            // beyondBoundsPageCount 预建相邻页，避免快速滑动时空白页导致 fling 计算异常；
+            // 用较硬的 snap 动画，防止惯性把目标页"滑过头"到相反方向（SSH/RDP 间尤为明显）。
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapAnimationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            ) { page ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),

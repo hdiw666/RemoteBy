@@ -108,11 +108,13 @@ fun SshRoute(
 
     val sshProfiles = connections.filter { it.type == com.remoteby.app.data.ConnectionType.SSH }
 
-    // 首次进入：打开导航带入的连接
-    LaunchedEffect(profileId) {
-        val initial = connections.find { it.id == profileId }
-        if (initial != null && store.sessions.isEmpty()) {
-            store.open(initial)
+    // 首次进入：打开导航带入的连接。
+    // connections 由 DataStore 异步加载，初始为空；必须把“查找到的 profile”作为 key，
+    // 否则 profileId 不变时 effect 不会重跑，会话永远打不开（表现为“连接配置不存在”）。
+    val initialProfile = connections.find { it.id == profileId }
+    LaunchedEffect(initialProfile) {
+        if (initialProfile != null && store.sessions.isEmpty()) {
+            store.open(initialProfile)
         }
     }
 

@@ -206,6 +206,25 @@ class VncClient(private val observer: Observer) {
     }
 
     /**
+     * 可靠发送指针事件（触摸板/相对移动专用）。
+     *
+     * 与 [sendPointerEvent] 的区别：后者走 [tryRead]（tryLock 0 秒，非阻塞），
+     * 在高频相对移动时若恰好碰到内部状态切换的写锁，会被静默丢弃，
+     * 表现为“滑动发了很多但远端光标不动”。这里改用阻塞读锁，确保每个
+     * PointerEvent 都真正写入 native socket，并返回 native 的写入结果供诊断。
+     *
+     * 返回 true 表示已成功写入 RFB PointerEvent 消息。
+     */
+    fun sendPointerEventReliable(x: Int, y: Int, mask: Int): Boolean {
+        var sent = false
+        stateLock.read {
+            if (connected && !destroyed && !inputDisabled.get())
+                sent = nativeSendPointerEvent(nativePtr, x, y, mask)
+        }
+        return sent
+    }
+
+    /**
      * Updates client-side pointer position.
      * No event is sent to server.
      *

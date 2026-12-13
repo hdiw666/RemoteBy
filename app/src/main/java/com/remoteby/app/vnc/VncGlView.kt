@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import com.gaurav.avnc.ui.vnc.gl.Cursor
 import com.gaurav.avnc.ui.vnc.gl.Frame
 import com.gaurav.avnc.ui.vnc.gl.Program
 import com.remoteby.app.util.AppLogger
@@ -199,6 +200,8 @@ class VncGlView @JvmOverloads constructor(
                 eng.setIgnoreServerPointer(true)
                 virtualX = frameW / 2
                 virtualY = frameH / 2
+                // 同步 native 指针坐标，使本地光标从首帧就渲染在中心
+                eng.movePointer(virtualX, virtualY)
                 trackpadIgnoreApplied = true
                 AppLogger.i("VNC-触摸板", "首帧兜底: 已补设 ignoreServerPointer=true，指针居中 ($virtualX,$virtualY)")
             }
@@ -373,6 +376,7 @@ class VncGlView @JvmOverloads constructor(
         private val projection = FloatArray(16)
         private lateinit var program: Program
         private lateinit var frame: Frame
+        private lateinit var cursor: Cursor
         @Volatile private var fbW = 0f
         @Volatile private var fbH = 0f
         private var loggedOnce = false
@@ -386,6 +390,7 @@ class VncGlView @JvmOverloads constructor(
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             program = Program()
             frame = Frame()
+            cursor = Cursor()
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -442,6 +447,22 @@ class VncGlView @JvmOverloads constructor(
             frame.bind(program)
             client.uploadFrameTexture()
             frame.draw()
+
+            // ===== 本地光标渲染 =====
+            // Linux 服务端（x11vnc/TigerVNC 等）在 useLocalCursor=true 时把光标绘制交给客户端：
+            // 服务端收到 mask=0 只更新内部指针、不在屏幕画光标；客户端若不画，用户就“看不到任何移动”，
+            // 这正是触摸板反复修不好的根因。用 AVNC 自带的 Cursor 组件把 native 光标纹理按
+            // native 指针位置绘制出来，滑动即时可见。
+            try {
+                val ci = client.cursorInfo
+                if (ci.width > 0 && ci.height > 0) {
+                    cursor.bind(program)
+                    client.uploadCursorTexture()
+                    cursor.update(client.pointerX.toFloat(), client.pointerY.toFloat(), ci, frame)
+                    cursor.draw()
+                }
+            } catch (_: Throwable) {}
+
             program.validate()
         }
     }

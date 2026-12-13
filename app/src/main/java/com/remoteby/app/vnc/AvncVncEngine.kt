@@ -99,8 +99,10 @@ class AvncVncEngine(
         val c = client
         if (c == null) { AppLogger.w("VNC-指针", "sendPointer: client 为 null，丢弃"); return }
         try {
-            c.sendPointerEvent(x, y, mask)
-            AppLogger.d("VNC-指针", "native sendPointerEvent x=$x y=$y mask=$mask connected=${c.connected}")
+            // 用可靠版本：阻塞读锁确保相对移动的每个 PointerEvent 都写入 native socket，
+            // 并据实记录 native 返回值（之前无条件打印“已发送”掩盖了静默丢弃）。
+            val sent = c.sendPointerEventReliable(x, y, mask)
+            AppLogger.d("VNC-指针", "native sendPointerEvent x=$x y=$y mask=$mask connected=${c.connected} sent=$sent")
         } catch (t: Throwable) {
             AppLogger.e("VNC-指针", "native sendPointerEvent 异常", t)
         }

@@ -17,3 +17,6 @@ Thumbs.db
 *.jks
 *.keystore
 keystore.properties
+
+# APK signing metadata
+*.idsig

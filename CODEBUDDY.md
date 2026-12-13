@@ -14,7 +14,7 @@ Android 原生 Material 3 远程控制 App，手机端同时作为 **VNC 客户�
 2. **VNC 内核是 AVNC（GPLv3）+ libvncclient native so**，RDP 内核是 FreeRDP 2.x，串流内核是 moonlight-common-c（JNI）。这些 native 库在 `app/src/main/jniLibs/`，**不要删改 so**，否则四个功能全废。旧的纯 Java VNC 内核保留在 `com.remoteby.app.vnc.rfb` 但**已不启用**。
 3. **串流（Stream）与 RDP 尚未真机完整测试**——这是已知状态，不是 bug。用户反馈相关问题时优先怀疑未验证的 native 路径，并让用户导出日志。
 4. **中英文本地化有两套机制**：静态 UI 用 `stringResource(R.string.xxx)`（`values/strings.xml` + `values-en/strings.xml`）；运行时状态/错误消息（如连接提示）用 `L10n.pick(中文, English)`。新增任何面向用户的文案都要同时处理这两套，详见 [docs/06-本地化指南.md](docs/06-本地化指南.md)。
-5. **发布 = 编译三 ABI → 复制到 `releases/` → 更新 CHANGELOG → 提版本号 → git commit → 推 GitHub + Gitee**。debug keystore 签名（证书 CN=Android Debug），保证覆盖安装。详见 [docs/03](docs/03-构建与发布.md)。
+5. **发布 = 编译三 ABI → 更新 CHANGELOG/版本号 → git commit + tag → 推 GitHub → 建 GitHub Release 上传 APK**。主仓库**不内嵌 `releases/`**（仅本地中转）；APK 走 GitHub Releases 附件 + Gitee 独立仓库 `RemoteBy-Releases`，CI 自动镜像代码并同步 APK。debug keystore 签名（CN=Android Debug），可覆盖安装。详见 [docs/03](docs/03-构建与发布.md)。
 
 ## 常用命令
 

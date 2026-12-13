@@ -1,7 +1,11 @@
 name: Sync to Gitee
 
-# 每次 push 到 GitHub main 分支后，主动把完整仓库（含 releases/ 与 tags）
-# 镜像到 Gitee master。走 SSH，绕开 Gitee 对 GitHub webhook 回调的 WAF 拦截。
+# 每次 push 到 GitHub main 后：
+#   1) 把主仓库镜像到 Gitee master，但用 filter-repo 彻底剔除 APK 与开发文档的历史对象
+#      （仅删当前树不够——历史里的 APK blob 仍会让 Gitee 仓库膨胀并触发配额拦截）；
+#   2) 把 GitHub Releases 的 APK 增量同步到独立仓库 Gitee/RemoteBy-Releases。
+# 走 SSH deploy key，绕开 Gitee 对 GitHub webhook 回调的 WAF 拦截。
+# 前置条件：同一把 GITEE_SSH_KEY 需同时添加为「RemoteBy」和「RemoteBy-Releases」两个仓库的 deploy key（可推送）。
 on:
   push:
     branches: [main]
@@ -14,7 +18,7 @@ jobs:
       - name: Checkout full history
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0          # 必须：需要完整历史与所有 tag
+          fetch-depth: 0          # 必须：filter-repo 需要完整历史
           ref: main
 
       - name: Configure git identity
@@ -35,16 +39,52 @@ jobs:
           git remote add gitee git@gitee.com:hdiw666/RemoteBy.git || \
             git remote set-url gitee git@gitee.com:hdiw666/RemoteBy.git
 
-      # 开发文档（docs/、CODEBUDDY.md）只在 GitHub 维护，不镜像到 Gitee。
-      # 在镜像分支上删除后再 force push，确保 Gitee 仓库不含这些文档。
-      - name: Strip dev docs from Gitee mirror
+      # 彻底剔除历史中的 releases/（APK）、docs/、CODEBUDDY.md：
+      # - APK 已外迁到独立仓库，主仓库历史不能再带这些 blob；
+      # - 开发文档只在 GitHub 维护，不镜像到 Gitee。
+      - name: Strip APKs and dev docs from mirror history
         run: |
-          git rm -r --ignore-unmatch docs CODEBUDDY.md
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: exclude dev docs from Gitee mirror" || echo "nothing to commit"
+          python3 -m pip install --break-system-packages -q git-filter-repo
+          python3 -m git_filter_repo --path releases/ --path docs/ --path CODEBUDDY.md --invert-paths --force
+          # filter-repo 会移除远端，重新登记 Gitee 镜像目标
+          git remote remove gitee 2>/dev/null || true
+          git remote add gitee git@gitee.com:hdiw666/RemoteBy.git
 
-      - name: Push code + tags to Gitee
+      - name: Push code + tags to Gitee main repo
         run: |
           git push gitee HEAD:master --force
           git push gitee --tags --force
+
+      # APK 来源：GitHub Releases 附件（主仓库已不内嵌 releases/ 目录）。
+      # 增量同步到 Gitee 独立仓库，已有且内容相同的跳过。
+      - name: Sync APKs to Gitee releases repo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p /tmp/rb-apks
+          for tag in $(gh release list --repo hdiw666/RemoteBy --limit 100 --json tagName -q '.[].tagName'); do
+            gh release download "$tag" --repo hdiw666/RemoteBy --pattern '*.apk' --dir /tmp/rb-apks --clobber >/dev/null 2>&1 || true
+          done
+          count=$(find /tmp/rb-apks -name '*.apk' | wc -l)
+          echo "从 GitHub Releases 下载到 $count 个 APK"
+          [ "$count" -gt 0 ] || exit 0
+
+          git clone git@gitee.com:hdiw666/RemoteBy-Releases.git /tmp/rb-releases
+          cd /tmp/rb-releases
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for f in /tmp/rb-apks/*.apk; do
+            [ -e "$f" ] || continue
+            b=$(basename "$f")
+            if [ ! -f "$b" ] || ! cmp -s "$f" "$b"; then
+              cp "$f" .
+            fi
+          done
+          git add -A
+          if git diff --cached --quiet; then
+            echo "独立仓库已是最新，无需同步"
+          else
+            git commit -m "chore: sync APKs from GitHub Releases"
+            git push origin master
+          fi

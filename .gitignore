@@ -20,3 +20,6 @@ keystore.properties
 
 # APK signing metadata
 *.idsig
+
+# 预编译 APK 外迁：主仓库不内嵌 releases/，仅作本地中转
+releases/

@@ -494,13 +494,34 @@ class VncGlView @JvmOverloads constructor(
             // 服务端收到 mask=0 只更新内部指针、不在屏幕画光标；客户端若不画，用户就“看不到任何移动”，
             // 这正是触摸板反复修不好的根因。用 AVNC 自带的 Cursor 组件把 native 光标纹理按
             // native 指针位置绘制出来，滑动即时可见。
+            //
+            // 光标纹理带 alpha 通道（native 把服务端下发的 mask 合成为 alpha），透明区域 alpha=0。
+            // 该 fragment shader 原本只用于不透明的帧缓冲，未开启混合；直接拿它画光标会把透明
+            // 区域当成不透明黑色输出，于是指针周围出现一大块黑框。绘制光标时必须临时开启
+            // alpha 混合，让透明像素透出底层画面，画完立即恢复，避免影响下一帧的帧缓冲绘制。
             try {
                 val ci = client.cursorInfo
                 if (ci.width > 0 && ci.height > 0) {
-                    cursor.bind(program)
-                    client.uploadCursorTexture()
-                    cursor.update(client.pointerX.toFloat(), client.pointerY.toFloat(), ci, frame)
-                    cursor.draw()
+                    val blendWasEnabled = GLES20.glIsEnabled(GLES20.GL_BLEND)
+                    val srcFactor = IntArray(1)
+                    val dstFactor = IntArray(1)
+                    GLES20.glGetIntegerv(GLES20.GL_BLEND_SRC_RGB, srcFactor, 0)
+                    GLES20.glGetIntegerv(GLES20.GL_BLEND_DST_RGB, dstFactor, 0)
+                    try {
+                        GLES20.glEnable(GLES20.GL_BLEND)
+                        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                        cursor.bind(program)
+                        client.uploadCursorTexture()
+                        cursor.update(client.pointerX.toFloat(), client.pointerY.toFloat(), ci, frame)
+                        cursor.draw()
+                    } finally {
+                        // 恢复原有混合状态，保证帧缓冲绘制不受影响
+                        if (blendWasEnabled) {
+                            GLES20.glBlendFunc(srcFactor[0], dstFactor[0])
+                        } else {
+                            GLES20.glDisable(GLES20.GL_BLEND)
+                        }
+                    }
                 }
             } catch (_: Throwable) {}
 

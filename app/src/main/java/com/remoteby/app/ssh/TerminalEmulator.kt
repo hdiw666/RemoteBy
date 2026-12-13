@@ -26,11 +26,26 @@ data class TerminalCell(val char: Char, val style: TerminalStyle)
  * - 反显（SGR 7/27）——p10k 的 powerline 箭头依赖反显实现背景色切换
  * - 粗体、下划线
  * - 光标定位、清屏、光标移动
- * - **增量 UTF-8 解码**：p10k 的 Nerd Font 图标是 3 字节 UTF-8（PUA 区），
- *   必须按完整码点解码，否则会显示成 3 个乱码字符。字节流可能跨多次 feed 分片，
- *   因此解码器是有状态的。
+ * - **滚动缓冲区**：可见 rows 之外保留 [SCROLLBACK] 行历史。fastfetch / neofetch 一次输出
+ *   常超过一屏（logo + 多行信息），没有缓冲区时顶部会被 scrollUp 永久丢弃，表现为「显示不全」。
+ *   现在超出一屏的内容进入历史，界面用 LazyColumn 可上滚查看，并自动停在最新输出。
+ * - **OSC/DCS 序列吞掉**：fastfetch 大量用 OSC 8 超链接、OSC 0/2 标题，若把负载当普通字符
+ *   会显示成 `8;https://...` 乱码。现按 BEL / ST(ESC \) 正确吞掉整段。
+ * - **增量 UTF-8 解码**：p10k / Nerd Font 图标是 3 字节 UTF-8（PUA 区），按完整码点解码，
+ *   字节流可跨多次 feed 分片，解码器有状态。
  */
 class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
+
+    companion object {
+        const val SCROLLBACK = 500
+        const val MIN_ROWS = 20
+        const val MAX_ROWS = 200
+    }
+
+    /** 缓冲区总行数 = 可见行数 + 历史行。cursorY 为缓冲区绝对行号，可见窗口恒为最底部 rows 行。 */
+    private val bufferRows: Int get() = rows + SCROLLBACK
+    /** 可见窗口在缓冲区中的首行下标。 */
+    private val viewTop: Int get() = SCROLLBACK
 
     private var cells = emptyGrid()
     private var cursorX = 0
@@ -38,12 +53,16 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
     private var current = TerminalStyle()
 
     private val parser = StringBuilder()
-    private var escapeState = 0 // 0=普通 1=见到ESC 2=CSI
+    private var escapeState = 0 // 0=普通 1=见到ESC 2=CSI 3=OSC/DCS 字符串 4=字符串内见到 ESC 等待 ST
 
     // UTF-8 增量解码状态
     private val utf8Buf = ByteArray(4)
     private var utf8Count = 0
     private var utf8Expected = 0
+
+    init {
+        cursorY = viewTop
+    }
 
     fun feed(bytes: ByteArray) {
         for (b in bytes) feedByte(b.toInt() and 0xFF)
@@ -51,7 +70,7 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
 
     fun feed(text: String) = feed(text.toByteArray(Charsets.UTF_8))
 
-    /** 逐字节处理：先做 UTF-8 组码，ASCII 字节仍走转义/控制字符解析。 */
+    /** 逐字节处理：先做 UTF-8 组码，ASCII 字节走转义/控制字符解析。 */
     private fun feedByte(v: Int) {
         if (utf8Expected == 0) {
             when {
@@ -84,21 +103,21 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
         when (escapeState) {
             0 -> when (b) {
                 27 -> { escapeState = 1; parser.clear() }
-                13 -> cursorX = 0                                            // CR
-                10 -> { cursorX = 0; cursorY = (cursorY + 1).coerceAtMost(rows - 1) } // LF（终端通用换行含回车）
-                8 -> cursorX = (cursorX - 1).coerceAtLeast(0)                // BS
-                9 -> cursorX = (((cursorX / 8) + 1) * 8).coerceAtMost(cols - 1)
-                7 -> Unit                                                    // BEL 忽略
+                13 -> cursorX = 0                                              // CR
+                10 -> { cursorX = 0; cursorY = (cursorY + 1).coerceAtMost(bufferRows - 1) } // LF（终端换行含回车）
+                8 -> cursorX = (cursorX - 1).coerceAtLeast(0)                  // BS
+                9 -> cursorX = (((cursorX / 8) + 1) * 8).coerceAtMost(cols - 1) // TAB
+                7 -> Unit                                                      // BEL 忽略
                 else -> putChar(b.toChar())
             }
 
-            1 -> {
-                if (b == '['.code) {
-                    escapeState = 2
-                    parser.clear()
-                } else {
-                    escapeState = 0 // 忽略 ESC 后非 '[' 序列（如 OSC 标题栏）
+            1 -> when (b) {
+                '['.code -> { escapeState = 2; parser.clear() }               // CSI
+                ']'.code, 'P'.code, 'X'.code, '^'.code, '_'.code -> {
+                    // OSC / DCS / SOS / PM / APC：整段吞掉，直到 BEL 或 ST(ESC \)
+                    escapeState = 3; parser.clear()
                 }
+                else -> escapeState = 0 // 其它 ESC 序列（如 ESC c/7/8）忽略其参数字节
             }
 
             2 -> {
@@ -110,6 +129,17 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
                     parser.append(b.toChar())
                 }
             }
+
+            3 -> { // 字符串序列负载：全部丢弃，仅识别 BEL 与 ESC
+                if (b == 7) escapeState = 0            // BEL 终止
+                else if (b == 27) escapeState = 4      // 可能是 ST 的 ESC \
+                // 其余字符一律不显示
+            }
+
+            4 -> { // 字符串序列内见到 ESC
+                if (b == '\\'.code) escapeState = 0     // ST (ESC \) 终止
+                else escapeState = 3                    // 非 ST，继续按字符串丢弃
+            }
         }
     }
 
@@ -118,16 +148,17 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
             cursorX = 0
             cursorY++
         }
-        if (cursorY >= rows) {
+        if (cursorY >= bufferRows) {
             scrollUp()
-            cursorY = rows - 1
+            cursorY = bufferRows - 1
         }
         cells[cursorY][cursorX] = TerminalCell(ch, current)
         cursorX++
     }
 
+    /** 整体上移一行：丢弃最早一行的历史，底部补空行。 */
     private fun scrollUp() {
-        cells = cells.copyOfRange(1, rows) + Array(1) { Array(cols) { TerminalCell(' ', TerminalStyle()) } }
+        cells = cells.copyOfRange(1, bufferRows) + Array(1) { blankRow() }
     }
 
     private fun handleCsi(final: Char, params: String) {
@@ -136,18 +167,20 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
         when (final) {
             'm' -> applySgr(nums)
             'H', 'f' -> {
-                cursorY = ((nums.getOrNull(0)?.takeIf { it > 0 } ?: 1) - 1).coerceIn(0, rows - 1)
+                // 光标定位的行列相对「可见窗口」顶部（1-based），映射到缓冲区绝对行号。
+                cursorY = (viewTop + (nums.getOrNull(0)?.takeIf { it > 0 } ?: 1) - 1)
+                    .coerceIn(viewTop, bufferRows - 1)
                 cursorX = ((nums.getOrNull(1)?.takeIf { it > 0 } ?: 1) - 1).coerceIn(0, cols - 1)
             }
 
             'J' -> when (nums.getOrNull(0) ?: 0) {
-                0 -> {
+                0 -> { // 从光标到可见窗口末尾
                     for (x in cursorX until cols) cells[cursorY][x] = TerminalCell(' ', current)
-                    for (y in cursorY + 1 until rows) for (x in 0 until cols) cells[y][x] = TerminalCell(' ', current)
+                    for (y in cursorY + 1 until bufferRows) for (x in 0 until cols) cells[y][x] = TerminalCell(' ', current)
                 }
 
-                1 -> {
-                    for (y in 0 until cursorY) for (x in 0 until cols) cells[y][x] = TerminalCell(' ', current)
+                1 -> { // 从可见窗口顶部到光标
+                    for (y in viewTop until cursorY) for (x in 0 until cols) cells[y][x] = TerminalCell(' ', current)
                     for (x in 0..cursorX.coerceAtMost(cols - 1)) cells[cursorY][x] = TerminalCell(' ', current)
                 }
 
@@ -155,8 +188,8 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
             }
 
             'K' -> for (x in cursorX until cols) cells[cursorY][x] = TerminalCell(' ', current)
-            'A' -> cursorY = (cursorY - (nums.getOrNull(0)?.coerceAtLeast(1) ?: 1)).coerceAtLeast(0)
-            'B' -> cursorY = (cursorY + (nums.getOrNull(0)?.coerceAtLeast(1) ?: 1)).coerceAtMost(rows - 1)
+            'A' -> cursorY = (cursorY - (nums.getOrNull(0)?.coerceAtLeast(1) ?: 1)).coerceAtLeast(viewTop)
+            'B' -> cursorY = (cursorY + (nums.getOrNull(0)?.coerceAtLeast(1) ?: 1)).coerceAtMost(bufferRows - 1)
             'C' -> cursorX = (cursorX + (nums.getOrNull(0)?.coerceAtLeast(1) ?: 1)).coerceAtMost(cols - 1)
             'D' -> cursorX = (cursorX - (nums.getOrNull(0)?.coerceAtLeast(1) ?: 1)).coerceAtLeast(0)
         }
@@ -240,49 +273,66 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
     fun clear() {
         cells = emptyGrid()
         cursorX = 0
-        cursorY = 0
+        cursorY = viewTop
         utf8Expected = 0
         utf8Count = 0
     }
 
     /**
-     * 运行时改变终端网格尺寸（用户调节字号比例时调用），尽量保留已有内容：
-     * 逐行按新列数截断/补空格，行数变化则扩容或裁剪。光标夹到新边界内。
+     * 运行时改变终端网格尺寸（用户调节字号比例 / 显示行数时调用），尽量保留已有内容：
+     * 列数按新宽度截断/补空格；行数变化时只改可见窗口大小，历史缓冲原样保留。光标夹到可见窗口内。
      */
     fun resize(newCols: Int, newRows: Int) {
-        if (newCols == cols && newRows == rows) return
+        val safeRows = newRows.coerceIn(MIN_ROWS, MAX_ROWS)
+        if (newCols == cols && safeRows == rows) return
         val old = cells
+        val oldBufferRows = old.size
+        val oldCols = if (old.isNotEmpty()) old[0].size else cols
         cols = newCols
-        rows = newRows
-        cells = Array(rows) { y ->
-            Array(cols) { x ->
-                if (y < old.size && x < old[y].size) old[y][x]
+        rows = safeRows
+        // 按缓冲区尾部对齐重建：保留最近的内容，列数截断/补空格。
+        val keepRows = minOf(oldBufferRows, bufferRows)
+        cells = Array(bufferRows) { r ->
+            val srcIdx = oldBufferRows - keepRows + r
+            Array(cols) { c ->
+                if (srcIdx in 0 until oldBufferRows && c < oldCols) old[srcIdx][c]
                 else TerminalCell(' ', TerminalStyle())
             }
         }
         cursorX = cursorX.coerceIn(0, cols - 1)
-        cursorY = cursorY.coerceIn(0, rows - 1)
+        cursorY = cursorY.coerceIn(viewTop, bufferRows - 1)
     }
 
-    private fun emptyGrid(): Array<Array<TerminalCell>> =
-        Array(rows) { Array(cols) { TerminalCell(' ', TerminalStyle()) } }
+    private fun blankRow(): Array<TerminalCell> = Array(cols) { TerminalCell(' ', TerminalStyle()) }
 
-    /** 渲染为每行一个 AnnotatedString，带颜色/背景/粗体/下划线样式，并处理反显。 */
-    fun getLines(): List<AnnotatedString> = cells.map { row ->
-        buildAnnotatedString {
-            row.forEach { cell ->
-                val s = cell.style
-                val fg = if (s.inverse) s.bg else s.fg
-                val bg = if (s.inverse) s.fg else s.bg
-                withStyle(
-                    SpanStyle(
-                        color = fg,
-                        background = bg,
-                        fontWeight = if (s.bold) FontWeight.Bold else FontWeight.Normal,
-                        textDecoration = if (s.underline) TextDecoration.Underline else null
-                    )
-                ) {
-                    append(cell.char)
+    private fun emptyGrid(): Array<Array<TerminalCell>> = Array(bufferRows) { blankRow() }
+
+    /**
+     * 渲染为每行一个 AnnotatedString，带颜色/背景/粗体/下划线样式，并处理反显。
+     * 去掉顶部连续空行（避免一开始显示几百行空白），但至少保留一屏 rows 行；
+     * 底部始终保留到缓冲区末尾，保证最新输出可见。
+     */
+    fun getLines(): List<AnnotatedString> {
+        var first = 0
+        while (first < cells.size && cells[first].all { it.char == ' ' }) first++
+        // 至少保留一屏内容，避免空终端时行数过少导致界面跳动
+        first = first.coerceAtMost((cells.size - rows).coerceAtLeast(0))
+        return cells.copyOfRange(first, cells.size).map { row ->
+            buildAnnotatedString {
+                row.forEach { cell ->
+                    val s = cell.style
+                    val fg = if (s.inverse) s.bg else s.fg
+                    val bg = if (s.inverse) s.fg else s.bg
+                    withStyle(
+                        SpanStyle(
+                            color = fg,
+                            background = bg,
+                            fontWeight = if (s.bold) FontWeight.Bold else FontWeight.Normal,
+                            textDecoration = if (s.underline) TextDecoration.Underline else null
+                        )
+                    ) {
+                        append(cell.char)
+                    }
                 }
             }
         }

@@ -30,6 +30,8 @@ class SshViewModel : ViewModel() {
     val termCols = _termCols.asStateFlow()
     /** 当前行数，resize 时与列数一起更新。 */
     private var currentRows = TERM_ROWS
+    /** 供界面判断行数设置是否已生效，避免重复 resize。 */
+    val currentRowsValue: Int get() = currentRows
     /** 终端缓冲区被主线程(connect)与 shell 读取线程共同访问，需加锁保护 */
     private val emulatorLock = Any()
     private var manager: SshManager? = null
@@ -43,6 +45,10 @@ class SshViewModel : ViewModel() {
 
     private val _lines = MutableStateFlow<List<AnnotatedString>>(emptyList())
     val lines: StateFlow<List<AnnotatedString>> = _lines.asStateFlow()
+    /** 每次终端输出递增，驱动界面滚到最新行。行数达到滚动缓冲上限后 lines.size 不再变化，
+     *  仅靠 size 触发会导致新输出不自动滚动，故用独立版本号。 */
+    private var _termVersion = MutableStateFlow(0)
+    val termVersion: StateFlow<Int> = _termVersion.asStateFlow()
 
     private val _sftpEntries = MutableStateFlow<List<SftpEntry>>(emptyList())
     val sftpEntries: StateFlow<List<SftpEntry>> = _sftpEntries.asStateFlow()
@@ -80,6 +86,7 @@ class SshViewModel : ViewModel() {
         synchronized(emulatorLock) {
             emulator.feed(bytes)
             _lines.value = emulator.getLines()
+            _termVersion.value++
         }
     }
 
@@ -131,16 +138,18 @@ class SshViewModel : ViewModel() {
      * 用户实时调节终端字号比例：按新列数重建本地网格（保留内容）并通知远端 PTY 改变窗口大小，
      * 两者同步更新后字号按新列数反推，画面立即匹配，无需断开重连。
      */
-    fun resizeTerminal(cols: Int) {
+    fun resizeTerminal(cols: Int, rows: Int = currentRows) {
         val safeCols = cols.coerceIn(20, 160)
-        if (safeCols == _termCols.value) return
+        val safeRows = rows.coerceIn(TerminalEmulator.MIN_ROWS, TerminalEmulator.MAX_ROWS)
+        if (safeCols == _termCols.value && safeRows == currentRows) return
         synchronized(emulatorLock) {
-            emulator.resize(safeCols, currentRows)
+            emulator.resize(safeCols, safeRows)
             _termCols.value = safeCols
+            currentRows = safeRows
             _lines.value = emulator.getLines()
         }
-        appendLog("VM.resizeTerminal: cols=$safeCols")
-        manager?.resize(safeCols, currentRows)
+        appendLog("VM.resizeTerminal: cols=$safeCols rows=$safeRows")
+        manager?.resize(safeCols, safeRows)
     }
 
     // Termux 风格粘滞修饰键：点击后置位，配合下一次手机键盘输入生效

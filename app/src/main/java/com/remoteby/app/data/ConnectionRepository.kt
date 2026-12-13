@@ -31,6 +31,7 @@ data class AppSettings(
                                            // 可选：system / jetbrains_nf / meslo_nf / noto_sans / ubuntu_mono
     val terminalScale: Int = 100,          // 终端字号比例（百分比）：50~200，无级滑块，实时生效
     val terminalWidth: Int = 100,          // 终端画面宽度占比（百分比）：60~100，100=铺满无留白
+    val terminalRows: Int = 40,            // 终端显示行数：一次在屏上保留多少行，调大可完整显示 fastfetch 等多行输出（20~200）
     val sshSplitMode: String = "none",     // 多终端分屏：none / vertical(上下) / horizontal(左右)
     val sshSplitRatio: Float = 0.5f,       // 分屏分割比例 0.2~0.8，可拖动
     val sshTimeoutSec: Int = 15,           // SSH 连接超时（秒）：10/15/30/60
@@ -71,6 +72,7 @@ class ConnectionRepository(private val context: Context) {
     private val terminalFontKey = stringPreferencesKey("terminal_font")
     private val terminalScaleKey = intPreferencesKey("terminal_scale")
     private val terminalWidthKey = intPreferencesKey("terminal_width")
+    private val terminalRowsKey = intPreferencesKey("terminal_rows")
     private val sshSplitModeKey = stringPreferencesKey("ssh_split_mode")
     private val sshSplitRatioKey = floatPreferencesKey("ssh_split_ratio")
     private val sshTimeoutKey = intPreferencesKey("ssh_timeout_sec")
@@ -132,6 +134,7 @@ class ConnectionRepository(private val context: Context) {
             terminalFont = prefs[terminalFontKey] ?: "meslo_nf",
             terminalScale = (prefs[terminalScaleKey] ?: 100).coerceIn(50, 200),
             terminalWidth = (prefs[terminalWidthKey] ?: 100).coerceIn(60, 100),
+            terminalRows = (prefs[terminalRowsKey] ?: 40).coerceIn(20, 200),
             sshSplitMode = prefs[sshSplitModeKey] ?: "none",
             sshSplitRatio = (prefs[sshSplitRatioKey] ?: 0.5f).coerceIn(0.2f, 0.8f),
             sshTimeoutSec = (prefs[sshTimeoutKey] ?: 15).coerceIn(5, 120),
@@ -222,6 +225,10 @@ class ConnectionRepository(private val context: Context) {
 
     suspend fun setTerminalWidth(percent: Int) {
         context.appDataStore.edit { prefs -> prefs[terminalWidthKey] = percent.coerceIn(60, 100) }
+    }
+
+    suspend fun setTerminalRows(rows: Int) {
+        context.appDataStore.edit { prefs -> prefs[terminalRowsKey] = rows.coerceIn(20, 200) }
     }
 
     suspend fun setSshSplitMode(mode: String) {

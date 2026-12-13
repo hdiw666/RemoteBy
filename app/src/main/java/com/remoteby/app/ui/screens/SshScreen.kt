@@ -501,15 +501,17 @@ private fun SessionHost(
         if (vm.state.value == SshState.IDLE) {
             vm.connect(
                 session.profile, termCols,
+                rows = settings.terminalRows,
                 timeoutSec = settings.sshTimeoutSec,
                 keepAliveSec = settings.sshKeepAliveSec
             )
         }
     }
     // 用户在底部菜单或设置里改字号比例 / 画面比例后，实时同步 PTY 与网格（已连接时无需重连）。
-    LaunchedEffect(termCols) {
-        if (vm.state.value != SshState.IDLE && vm.termCols.value != termCols) {
-            vm.resizeTerminal(termCols)
+    LaunchedEffect(termCols, settings.terminalRows) {
+        if (vm.state.value != SshState.IDLE &&
+            (vm.termCols.value != termCols || vm.currentRowsValue != settings.terminalRows)) {
+            vm.resizeTerminal(termCols, settings.terminalRows)
         }
     }
 
@@ -615,7 +617,10 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean, wid
 
     // 瞬时滚到底部：进入会话/持续输出时用 animateScrollToItem 会逐帧动画，
     // 在入门芯片上首屏加载与快速输出时明显卡顿。终端只需看到最新行，瞬时滚动即可。
-    LaunchedEffect(lines.size) {
+    // 监听 termVersion（每次输出递增）而非 lines.size：滚动缓冲填满后行数不再增长，
+    // 若只看 size，fastfetch 等持续输出将不再自动跟随最新行。
+    val termVersion by vm.termVersion.collectAsStateWithLifecycle()
+    LaunchedEffect(termVersion, lines.size) {
         if (lines.isNotEmpty()) {
             try {
                 listState.scrollToItem(lines.lastIndex)

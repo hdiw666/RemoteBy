@@ -436,4 +436,9 @@
     <string name="settings_ui_mode_phone">手机（单栏）</string>
     <string name="settings_ui_mode_tablet">平板（侧栏多列）</string>
     <string name="settings_ui_mode_footer">自动：按屏幕宽度选择；手机：始终单栏底部导航；平板：始终侧边栏 + 多列布局。切换后立即生效。</string>
+
+    <!-- 终端显示行数 -->
+    <string name="settings_terminal_rows">显示行数</string>
+    <string name="settings_terminal_rows_value">%1$d 行</string>
+    <string name="settings_terminal_rows_hint">一次在屏幕上保留的行数。调大可完整显示 fastfetch 等多行输出（可上滚查看历史），但行越多滚动越久；修改后即时生效，已连接会话无需重连。</string>
 </resources>

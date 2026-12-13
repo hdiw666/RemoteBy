@@ -435,4 +435,9 @@
     <string name="settings_ui_mode_phone">Phone (single column)</string>
     <string name="settings_ui_mode_tablet">Tablet (sidebar + grid)</string>
     <string name="settings_ui_mode_footer">Auto: follows screen width; Phone: always single column with bottom navigation; Tablet: always sidebar with a multi-column grid. Takes effect immediately.</string>
+
+    <!-- Terminal visible rows -->
+    <string name="settings_terminal_rows">Visible Rows</string>
+    <string name="settings_terminal_rows_value">%1$d lines</string>
+    <string name="settings_terminal_rows_hint">How many lines stay on screen at once. Increase to fully show multi-line output like fastfetch (scroll up for history), at the cost of longer scrolling. Takes effect immediately; no reconnect needed.</string>
 </resources>

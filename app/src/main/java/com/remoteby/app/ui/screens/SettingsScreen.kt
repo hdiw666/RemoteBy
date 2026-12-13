@@ -147,6 +147,7 @@ fun SettingsScreen(
     var showFontDialog by remember { mutableStateOf(false) }
     var showScaleDialog by remember { mutableStateOf(false) }
     var showWidthDialog by remember { mutableStateOf(false) }
+    var showRowsDialog by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
     var showSplitRatioDialog by remember { mutableStateOf(false) }
     var showSshTimeoutDialog by remember { mutableStateOf(false) }
@@ -402,6 +403,14 @@ fun SettingsScreen(
                                             supportingContent = { Text("${settings.terminalWidth}%") },
                                             leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
                                             modifier = Modifier.clickable { showWidthDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text(stringResource(R.string.settings_terminal_rows)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_terminal_rows_value, settings.terminalRows)) },
+                                            leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
+                                            modifier = Modifier.clickable { showRowsDialog = true }
                                         )
                                     }
                                     item {
@@ -884,6 +893,19 @@ fun SettingsScreen(
             valueLabel = { "$it%" },
             onValueChange = { scope.launch { repository.setTerminalWidth(it.toInt()) } },
             onDismiss = { showWidthDialog = false }
+        )
+    }
+
+    if (showRowsDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.settings_terminal_rows),
+            options = listOf(20, 30, 40, 60, 80, 120, 200).map {
+                it to stringResource(R.string.settings_terminal_rows_value, it)
+            },
+            selected = settings.terminalRows,
+            onSelect = { scope.launch { repository.setTerminalRows(it) } },
+            onDismiss = { showRowsDialog = false },
+            footer = stringResource(R.string.settings_terminal_rows_hint)
         )
     }
 

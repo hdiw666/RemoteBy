@@ -6,6 +6,7 @@ import com.jcraft.jsch.Session
 import com.jcraft.jsch.UserInfo
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.util.AppLogger
+import com.remoteby.app.util.L10n
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,7 +55,7 @@ class SshManager(private val profile: ConnectionProfile) {
 
     fun connect(cols: Int, rows: Int) {
         _state.value = SshState.CONNECTING
-        _message.value = "正在连接 ${profile.host}:${profile.port}"
+        _message.value = L10n.pick("正在连接", "Connecting to") + " ${profile.host}:${profile.port}"
         log("connect: 开始 ${profile.username}@${profile.host}:${profile.port}")
         try {
             JSch.setConfig("StrictHostKeyChecking", "no")
@@ -78,7 +79,7 @@ class SshManager(private val profile: ConnectionProfile) {
                     )
                     identityAdded = true
                 } catch (e: Exception) {
-                    _message.value = "私钥解析失败: ${e.message ?: e.javaClass.simpleName}，将尝试密码登录"
+                    _message.value = L10n.pick("私钥解析失败", "Private key parsing failed") + ": ${e.message ?: e.javaClass.simpleName}" + L10n.pick("，将尝试密码登录", ", trying password authentication")
                 }
             }
             // 关键：必须设置 UserInfo，否则 keyboard-interactive / password 认证
@@ -102,14 +103,14 @@ class SshManager(private val profile: ConnectionProfile) {
             session = s
             tunnelManager = SshTunnelManager(s)
             _state.value = SshState.CONNECTED
-            _message.value = if (identityAdded) "已连接（私钥）" else "已连接"
+            _message.value = if (identityAdded) L10n.pick("已连接（私钥）", "Connected (private key)") else L10n.pick("已连接", "Connected")
             // 通知 ViewModel 应用隧道配置（在 IO 线程，隧道 start 含网络操作）
             try { onConnected?.invoke(s) } catch (_: Exception) {}
             startShell(cols, rows)
         } catch (e: Exception) {
             log("connect: 失败 ${e.javaClass.simpleName}: ${e.message}")
             _state.value = SshState.ERROR
-            _message.value = "连接失败: ${friendlyError(e)}"
+            _message.value = L10n.pick("连接失败", "Connection failed") + ": ${friendlyError(e)}"
         }
     }
 
@@ -118,15 +119,15 @@ class SshManager(private val profile: ConnectionProfile) {
         val msg = e.message ?: e.javaClass.simpleName
         return when {
             msg.contains("Auth fail", true) || msg.contains("authentication", true) ->
-                "认证失败，请核对用户名/密码或私钥（服务器可能禁用密码登录）"
+                L10n.pick("认证失败，请核对用户名/密码或私钥（服务器可能禁用密码登录）", "Authentication failed. Check username/password or private key (password auth may be disabled)")
             msg.contains("timeout", true) || e is java.net.SocketTimeoutException ->
-                "连接超时，请检查主机地址、端口及网络连通性"
+                L10n.pick("连接超时，请检查主机地址、端口及网络连通性", "Connection timed out. Check the host, port and network connectivity")
             msg.contains("refused", true) ->
-                "连接被拒绝，请确认 SSH 服务已启动、端口正确"
+                L10n.pick("连接被拒绝，请确认 SSH 服务已启动、端口正确", "Connection refused. Check the SSH service is running and the port is correct")
             msg.contains("UnknownHost", true) || e is java.net.UnknownHostException ->
-                "无法解析主机地址，请检查地址是否填写正确"
+                L10n.pick("无法解析主机地址，请检查地址是否填写正确", "Cannot resolve the host address. Check the address is correct")
             msg.contains("unreachable", true) ->
-                "网络不可达，请检查路由或防火墙"
+                L10n.pick("网络不可达，请检查路由或防火墙", "Network unreachable. Check routing or firewall")
             else -> msg
         }
     }
@@ -165,7 +166,7 @@ class SshManager(private val profile: ConnectionProfile) {
                     log("shell reader: 退出（$reason）isConnected=${ch.isConnected} isClosed=${ch.isClosed}")
                     if (running.getAndSet(false)) {
                         _state.value = SshState.DISCONNECTED
-                        _message.value = "Shell 已断开：$reason"
+                        _message.value = L10n.pick("Shell 已断开", "Shell disconnected") + ": $reason"
                         onShellClosed?.invoke()
                     }
                 }
@@ -173,7 +174,7 @@ class SshManager(private val profile: ConnectionProfile) {
         } catch (e: Exception) {
             log("startShell: 异常 ${e.javaClass.simpleName}: ${e.message}")
             _state.value = SshState.ERROR
-            _message.value = "启动 Shell 失败: ${e.message}"
+            _message.value = L10n.pick("启动 Shell 失败", "Failed to start shell") + ": ${e.message}"
         }
     }
 
@@ -255,6 +256,6 @@ class SshManager(private val profile: ConnectionProfile) {
         session = null
         jsch = null
         _state.value = SshState.DISCONNECTED
-        _message.value = "已断开"
+        _message.value = L10n.pick("已断开", "Disconnected")
     }
 }

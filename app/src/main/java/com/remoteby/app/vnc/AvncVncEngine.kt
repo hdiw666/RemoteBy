@@ -4,6 +4,7 @@ import android.util.Log
 import com.gaurav.avnc.vnc.UserCredential
 import com.gaurav.avnc.vnc.VncClient
 import com.remoteby.app.util.AppLogger
+import com.remoteby.app.util.L10n
 import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -164,9 +165,9 @@ class AvncVncEngine(
     private fun friendlyError(t: Throwable): String {
         val m = t.message ?: t.javaClass.simpleName
         return when {
-            m.contains("refused", true) -> "连接被拒绝，请确认 VNC 服务已启动"
-            m.contains("timeout", true) -> "连接超时，请检查主机与端口"
-            m.contains("auth", true) || m.contains("password", true) -> "认证失败，请检查 VNC 密码"
+            m.contains("refused", true) -> L10n.pick("连接被拒绝，请确认 VNC 服务已启动", "Connection refused. Please check the VNC service is running")
+            m.contains("timeout", true) -> L10n.pick("连接超时，请检查主机与端口", "Connection timed out. Please check the host and port")
+            m.contains("auth", true) || m.contains("password", true) -> L10n.pick("认证失败，请检查 VNC 密码", "Authentication failed. Please check the VNC password")
             else -> m
         }
     }

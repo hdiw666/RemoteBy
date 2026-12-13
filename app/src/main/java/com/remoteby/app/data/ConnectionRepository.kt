@@ -5,6 +5,7 @@ import com.remoteby.app.util.AppLogger
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -26,7 +27,11 @@ data class AppSettings(
     val manualTheme: String = "purple",    // 手动取色：purple/blue/teal/green/orange/pink/red/indigo
     val terminalFont: String = "meslo_nf", // 默认用内置 Meslo Nerd Font：p10k 的 powerline/图标可正常显示，不再是方框
                                            // 可选：system / jetbrains_nf / meslo_nf / noto_sans / ubuntu_mono
-    val terminalScale: Int = 100,          // 终端字号比例（百分比）：70~150，用户可调，实时生效
+    val terminalScale: Int = 100,          // 终端字号比例（百分比）：50~200，无级滑块，实时生效
+    val terminalWidth: Int = 100,          // 终端画面宽度占比（百分比）：60~100，100=铺满无留白
+    val sshSplitMode: String = "none",     // 多终端分屏：none / vertical(上下) / horizontal(左右)
+    val sshSplitRatio: Float = 0.5f,       // 分屏分割比例 0.2~0.8，可拖动
+    val viewScaleMode: String = "fit",     // 远程画面缩放：fit(适应) / fill(填充裁切) / stretch(拉伸) / original(1:1原始)
     val vncKeyboardMode: String = "win",   // simple / win / linux / mac
     val vncQuality: Int = 1,               // 0=高清 1=均衡 2=流畅 3=省电
     val vncInputMode: String = "mouse",    // mouse / touchpad / click
@@ -45,6 +50,10 @@ class ConnectionRepository(private val context: Context) {
     private val manualThemeKey = stringPreferencesKey("manual_theme")
     private val terminalFontKey = stringPreferencesKey("terminal_font")
     private val terminalScaleKey = intPreferencesKey("terminal_scale")
+    private val terminalWidthKey = intPreferencesKey("terminal_width")
+    private val sshSplitModeKey = stringPreferencesKey("ssh_split_mode")
+    private val sshSplitRatioKey = floatPreferencesKey("ssh_split_ratio")
+    private val viewScaleModeKey = stringPreferencesKey("view_scale_mode")
     private val vncKeyboardModeKey = stringPreferencesKey("vnc_keyboard_mode")
     private val vncQualityKey = intPreferencesKey("vnc_quality")
     private val vncInputModeKey = stringPreferencesKey("vnc_input_mode")
@@ -83,7 +92,11 @@ class ConnectionRepository(private val context: Context) {
             dynamicColor = prefs[dynamicColorKey] ?: true,
             manualTheme = prefs[manualThemeKey] ?: "purple",
             terminalFont = prefs[terminalFontKey] ?: "meslo_nf",
-            terminalScale = (prefs[terminalScaleKey] ?: 100).coerceIn(70, 150),
+            terminalScale = (prefs[terminalScaleKey] ?: 100).coerceIn(50, 200),
+            terminalWidth = (prefs[terminalWidthKey] ?: 100).coerceIn(60, 100),
+            sshSplitMode = prefs[sshSplitModeKey] ?: "none",
+            sshSplitRatio = (prefs[sshSplitRatioKey] ?: 0.5f).coerceIn(0.2f, 0.8f),
+            viewScaleMode = prefs[viewScaleModeKey] ?: "fit",
             vncKeyboardMode = prefs[vncKeyboardModeKey] ?: "win",
             vncQuality = prefs[vncQualityKey] ?: 1,
             vncInputMode = prefs[vncInputModeKey] ?: "mouse",
@@ -142,7 +155,23 @@ class ConnectionRepository(private val context: Context) {
     }
 
     suspend fun setTerminalScale(percent: Int) {
-        context.appDataStore.edit { prefs -> prefs[terminalScaleKey] = percent.coerceIn(70, 150) }
+        context.appDataStore.edit { prefs -> prefs[terminalScaleKey] = percent.coerceIn(50, 200) }
+    }
+
+    suspend fun setTerminalWidth(percent: Int) {
+        context.appDataStore.edit { prefs -> prefs[terminalWidthKey] = percent.coerceIn(60, 100) }
+    }
+
+    suspend fun setSshSplitMode(mode: String) {
+        context.appDataStore.edit { prefs -> prefs[sshSplitModeKey] = mode }
+    }
+
+    suspend fun setSshSplitRatio(ratio: Float) {
+        context.appDataStore.edit { prefs -> prefs[sshSplitRatioKey] = ratio.coerceIn(0.2f, 0.8f) }
+    }
+
+    suspend fun setViewScaleMode(mode: String) {
+        context.appDataStore.edit { prefs -> prefs[viewScaleModeKey] = mode }
     }
 
     suspend fun setVncKeyboardMode(mode: String) {

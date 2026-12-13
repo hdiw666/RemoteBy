@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.data.TunnelConfig
+import com.remoteby.app.util.L10n
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -201,7 +202,7 @@ class SshViewModel : ViewModel() {
     fun refreshSftp(path: String = _currentPath.value) {
         val session = manager?.getSession()
         if (session == null) {
-            _error.value = "请先建立 SSH 连接"
+            _error.value = L10n.pick("请先建立 SSH 连接", "Please establish an SSH connection first")
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -214,7 +215,7 @@ class SshViewModel : ViewModel() {
                 _sftpEntries.value = entries
                 _currentPath.value = actualPath
             } catch (e: Exception) {
-                _error.value = "读取目录失败: ${e.message}"
+                _error.value = L10n.pick("读取目录失败", "Failed to read directory") + ": ${e.message}"
             } finally {
                 _busy.value = false
             }
@@ -264,7 +265,7 @@ class SshViewModel : ViewModel() {
             try {
                 sftp?.download(entry.path, target)
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { _error.value = "下载失败: ${e.message}" }
+                withContext(Dispatchers.Main) { _error.value = L10n.pick("下载失败", "Download failed") + ": ${e.message}" }
             } finally {
                 try { target.close() } catch (_: Exception) {}
                 _busy.value = false
@@ -281,7 +282,7 @@ class SshViewModel : ViewModel() {
                 sftp?.upload(source, remote)
                 refreshSftp(base)
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { _error.value = "上传失败: ${e.message}" }
+                withContext(Dispatchers.Main) { _error.value = L10n.pick("上传失败", "Upload failed") + ": ${e.message}" }
             } finally {
                 try { source.close() } catch (_: Exception) {}
                 _busy.value = false
@@ -295,7 +296,7 @@ class SshViewModel : ViewModel() {
                 sftp?.delete(entry.path, entry.isDirectory)
                 refreshSftp(_currentPath.value)
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { _error.value = "删除失败: ${e.message}" }
+                withContext(Dispatchers.Main) { _error.value = L10n.pick("删除失败", "Delete failed") + ": ${e.message}" }
             }
         }
     }
@@ -308,7 +309,7 @@ class SshViewModel : ViewModel() {
                 sftp?.mkdir(path)
                 refreshSftp(base)
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { _error.value = "创建目录失败: ${e.message}" }
+                withContext(Dispatchers.Main) { _error.value = L10n.pick("创建目录失败", "Failed to create directory") + ": ${e.message}" }
             }
         }
     }

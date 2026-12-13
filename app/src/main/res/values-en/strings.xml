@@ -82,6 +82,13 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
+    <string name="settings_tab_general">General</string>
+    <string name="settings_board_features">Features</string>
+    <string name="settings_board_advanced">Advanced</string>
+    <string name="settings_tab_ssh">SSH</string>
+    <string name="settings_tab_vnc">VNC</string>
+    <string name="settings_tab_rdp">RDP</string>
+    <string name="settings_tab_stream">Stream</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_dark_mode">Dark mode</string>
     <string name="settings_dark_follow">Follow system</string>
@@ -111,6 +118,20 @@
     <string name="settings_scale_115">115% · Large</string>
     <string name="settings_scale_130">130% · Larger</string>
     <string name="settings_scale_150">150% · Huge (fewer lines)</string>
+    <string name="settings_terminal_scale_hint">Drag the slider for fine control, 50%% min ~ 200%% max, applied live</string>
+    <string name="settings_terminal_width">Terminal width</string>
+    <string name="settings_terminal_width_hint">100%% fills the screen; lower for side margins. Applied live</string>
+    <string name="settings_ssh_split_mode">Multi-terminal split</string>
+    <string name="settings_ssh_split_none">No split (tab switch)</string>
+    <string name="settings_ssh_split_vertical">Split vertically (top/bottom)</string>
+    <string name="settings_ssh_split_horizontal">Split horizontally (left/right)</string>
+    <string name="settings_ssh_split_hint">Open two terminals, drag the divider to adjust the ratio</string>
+    <string name="settings_view_scale">Picture scaling mode</string>
+    <string name="settings_view_scale_fit">Fit (show all)</string>
+    <string name="settings_view_scale_fill">Fill (crop to cover)</string>
+    <string name="settings_view_scale_stretch">Stretch (distort to fill)</string>
+    <string name="settings_view_scale_original">Original 1:1</string>
+    <string name="settings_view_scale_hint">Applies to VNC / RDP / streaming picture</string>
     <string name="settings_keyboard_mode">VNC keyboard layout</string>
     <string name="settings_keyboard_simple">Compact</string>
     <string name="settings_keyboard_full">Full</string>

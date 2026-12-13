@@ -101,6 +101,7 @@ fun VncRoute(
             profile = profile,
             keyboardMode = settings.vncKeyboardMode,
             inputMode = settings.vncInputMode,
+            viewScaleMode = settings.viewScaleMode,
             repository = repository,
             onBack = onBack,
             onSettings = onSettings
@@ -125,6 +126,7 @@ fun VncScreen(
     profile: ConnectionProfile,
     keyboardMode: String,
     inputMode: String,
+    viewScaleMode: String = "fit",
     repository: ConnectionRepository,
     onBack: () -> Unit,
     onSettings: () -> Unit = {}
@@ -206,11 +208,15 @@ fun VncScreen(
                             // 每帧动态获取 engine，解决异步连接注入时机导致的黑屏
                             setEngineProvider { vm.getEngine() }
                             setInputMode(parseVncInputMode(inputMode))
+                            setScaleMode(viewScaleMode)
                             setOnPointerListener { x, y, mask -> vm.sendPointer(x, y, mask) }
                             glRef.value = this
                         }
                     },
-                    update = { view -> view.setInputMode(parseVncInputMode(inputMode)) },
+                    update = { view ->
+                        view.setInputMode(parseVncInputMode(inputMode))
+                        view.setScaleMode(viewScaleMode)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
 

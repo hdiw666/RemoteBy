@@ -13,6 +13,7 @@ import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
 import com.limelight.nvstream.jni.MoonBridge
 import com.remoteby.app.util.AppLogger
+import com.remoteby.app.util.L10n
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -164,7 +165,8 @@ class StreamManager(private val context: Context) {
         app: NvApp,
         quality: Quality,
         surfaceProvider: SimpleVideoRenderer.SurfaceProvider,
-        listener: StreamListener
+        listener: StreamListener,
+        scaleMode: String = "fit"
     ) = withContext(Dispatchers.IO) {
         if (!ensureNative()) throw IllegalStateException("native 核心库加载失败")
         stopStreamInternal()
@@ -175,6 +177,7 @@ class StreamManager(private val context: Context) {
         val httpsPort = http.getHttpsPort(serverInfo).let { if (it > 0) it else port }
 
         val videoRenderer = SimpleVideoRenderer(surfaceProvider)
+        videoRenderer.setScaleMode(scaleMode)
         val audioRenderer = AndroidAudioRenderer(context.applicationContext, false)
 
         val nvListener = object : NvConnectionListener {
@@ -187,7 +190,7 @@ class StreamManager(private val context: Context) {
             }
             override fun stageFailed(stage: String, portFlags: Int, errorCode: Int) {
                 AppLogger.e(TAG, "stage failed: $stage code=$errorCode flags=$portFlags")
-                listener.onError("阶段 $stage 失败 (code=$errorCode)")
+                listener.onError(L10n.pick("阶段 $stage 失败", "Stage $stage failed") + " (code=$errorCode)")
             }
             override fun connectionStarted() {
                 AppLogger.i(TAG, "connection started")
@@ -243,7 +246,7 @@ class StreamManager(private val context: Context) {
             conn.start(audioRenderer, videoRenderer, nvListener)
         } catch (t: Throwable) {
             AppLogger.e(TAG, "启动连接异常", t)
-            listener.onError(t.message ?: "启动失败")
+            listener.onError(t.message ?: L10n.pick("启动失败", "Failed to start"))
             connection = null
         }
     }

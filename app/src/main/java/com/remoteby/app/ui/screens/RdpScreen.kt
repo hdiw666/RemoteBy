@@ -70,11 +70,16 @@ fun RdpRoute(
 ) {
     val vm: RdpViewModel = viewModel()
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val profile = connections.find { it.id == profileId }
 
     if (profile != null) {
         LaunchedEffect(profile.id) { vm.connect(profile) }
-        RdpScreen(vm = vm, profile = profile, onBack = onBack, onSettings = onSettings)
+        RdpScreen(
+            vm = vm, profile = profile,
+            viewScaleMode = settings.viewScaleMode,
+            onBack = onBack, onSettings = onSettings
+        )
     } else {
         Scaffold(topBar = { TopAppBar(title = { Text("RDP") }) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -89,6 +94,7 @@ fun RdpRoute(
 fun RdpScreen(
     vm: RdpViewModel,
     profile: ConnectionProfile,
+    viewScaleMode: String = "fit",
     onBack: () -> Unit,
     onSettings: () -> Unit = {}
 ) {
@@ -169,11 +175,15 @@ fun RdpScreen(
                     factory = { ctx ->
                         RdpSurfaceView(ctx).apply {
                             setFrameSource(vm.frameSource)
+                            setScaleMode(viewScaleMode)
                             setOnPointerListener { x, y, mask -> vm.sendPointer(x, y, mask) }
                             surfaceRef.value = this
                         }
                     },
-                    update = { it.setFrameSource(vm.frameSource) },
+                    update = {
+                        it.setFrameSource(vm.frameSource)
+                        it.setScaleMode(viewScaleMode)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
                 if (state != RdpState.CONNECTED) {

@@ -5,11 +5,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,9 +100,9 @@ import com.remoteby.app.ui.components.rememberImeBridgeController
 import com.remoteby.app.ui.theme.TerminalFonts
 
 /**
- * 按屏宽与用户可调比例（百分比）计算终端列数。
- * 基准列数：手机竖屏 40、大屏 56、平板 80；比例 100 为原样，150 字号更大(列更少)，70 字号更小(列更多)。
- * 列数最终 clamp 到 20..160，保证字号在合理区间。
+ * 按“终端实际渲染宽度”与用户可调字号比例（百分比）计算终端列数。
+ * 基准列数：手机竖屏 40、大屏 56、平板 80；比例 100 为原样，200 字号更大(列更少)，50 字号更小(列更多)。
+ * 列数最终 clamp 到 12..200，保证字号在合理区间。
  */
 private fun terminalColumnsFor(widthDp: Int, scalePercent: Int): Int {
     val base = when {
@@ -104,8 +110,8 @@ private fun terminalColumnsFor(widthDp: Int, scalePercent: Int): Int {
         widthDp >= 440 -> 56
         else -> 40
     }
-    val scaled = (base * 100f / scalePercent.coerceIn(70, 150)).roundToInt()
-    return scaled.coerceIn(20, 160)
+    val scaled = (base * 100f / scalePercent.coerceIn(50, 200)).roundToInt()
+    return scaled.coerceIn(12, 200)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -197,7 +203,52 @@ fun SshRoute(
         }
 
         val active = store.get(store.activeId)
-        if (active != null) {
+        val splitMode = settings.sshSplitMode
+        val canSplit = splitMode != "none" && store.sessions.size >= 2 && active != null
+        if (canSplit && active != null) {
+            // 分屏模式：主窗格=当前激活会话，副窗格=另一个会话；中间分隔条可拖动调整比例。
+            val primary = active
+            val secondary = store.sessions.firstOrNull { it.id != primary.id } ?: primary
+            var ratio by remember(settings.sshSplitRatio) { mutableFloatStateOf(settings.sshSplitRatio) }
+            var mainAxisPx by remember { mutableFloatStateOf(0f) }
+            val dragAdjust: (Float) -> Unit = { deltaPx ->
+                // deltaPx 为沿主轴的像素位移，按容器尺寸折算为比例变化
+                if (mainAxisPx > 0f) ratio = (ratio + deltaPx / mainAxisPx).coerceIn(0.2f, 0.8f)
+            }
+            if (splitMode == "horizontal") {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth().onSizeChanged { mainAxisPx = it.width.toFloat() }) {
+                    Box(modifier = Modifier.weight(ratio)) {
+                        key(primary.id) {
+                            SessionHost(primary, repository, settings, onBack, onSettings, widthFraction = ratio)
+                        }
+                    }
+                    SplitDivider(horizontal = true, onDrag = dragAdjust, onDragEnd = {
+                        scope.launch { repository.setSshSplitRatio(ratio) }
+                    })
+                    Box(modifier = Modifier.weight(1f - ratio)) {
+                        key(secondary.id) {
+                            SessionHost(secondary, repository, settings, onBack, onSettings, widthFraction = 1f - ratio)
+                        }
+                    }
+                }
+            } else { // vertical
+                Column(modifier = Modifier.weight(1f).fillMaxWidth().onSizeChanged { mainAxisPx = it.height.toFloat() }) {
+                    Box(modifier = Modifier.weight(ratio).fillMaxWidth()) {
+                        key(primary.id) {
+                            SessionHost(primary, repository, settings, onBack, onSettings, widthFraction = 1f)
+                        }
+                    }
+                    SplitDivider(horizontal = false, onDrag = dragAdjust, onDragEnd = {
+                        scope.launch { repository.setSshSplitRatio(ratio) }
+                    })
+                    Box(modifier = Modifier.weight(1f - ratio).fillMaxWidth()) {
+                        key(secondary.id) {
+                            SessionHost(secondary, repository, settings, onBack, onSettings, widthFraction = 1f)
+                        }
+                    }
+                }
+            }
+        } else if (active != null) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 key(active.id) {
                     SessionHost(
@@ -239,6 +290,30 @@ fun SshRoute(
     }
 }
 
+/** 分屏中间分隔条：可沿主轴拖动，松手后由调用方持久化比例。 */
+@Composable
+private fun SplitDivider(
+    horizontal: Boolean,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit
+) {
+    val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+    Box(
+        modifier = Modifier
+            .then(if (horizontal) Modifier.fillMaxHeight().width(8.dp) else Modifier.fillMaxWidth().height(8.dp))
+            .background(color)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = { onDragEnd() },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDrag(if (horizontal) dragAmount.x else dragAmount.y)
+                    }
+                )
+            }
+    )
+}
+
 /** 单个会话宿主：绑定隧道持久化、连接，并渲染 SshScreen（无顶层返回/断开栏，改由标签栏统一承担）。 */
 @Composable
 private fun SessionHost(
@@ -246,7 +321,8 @@ private fun SessionHost(
     repository: ConnectionRepository,
     settings: AppSettings,
     onBack: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    widthFraction: Float = 1f   // 窗格宽度占整屏比例：普通模式 1f，分屏模式为对应分割比例
 ) {
     val vm = session.vm
     val scope = rememberCoroutineScope()
@@ -256,22 +332,29 @@ private fun SessionHost(
         }
         onDispose { vm.onTunnelsChanged = null }
     }
-    // 列数按屏幕宽度 + 用户可调比例确定，并传给 PTY/终端网格；渲染字号由同一列数反推，三者一致才不会折行错位。
+    // 列数按“终端实际渲染宽度”(所在窗格宽度 × 宽度占比) + 用户可调字号比例确定，传给 PTY/网格；
+    // 渲染字号由同一列数与同一宽度反推，三者一致才不会折行错位。
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val termCols = terminalColumnsFor(screenWidthDp, settings.terminalScale)
+    val paneWidthDp = screenWidthDp * widthFraction
+    val effectiveWidthDp = paneWidthDp * (settings.terminalWidth / 100f)
+    val termCols = terminalColumnsFor(effectiveWidthDp.roundToInt(), settings.terminalScale)
     LaunchedEffect(session.id) {
         if (vm.state.value == SshState.IDLE) vm.connect(session.profile, termCols)
     }
-    // 用户在设置里改字号比例后，实时同步 PTY 与网格（已连接时无需重连）。
+    // 用户在设置里改字号比例 / 宽度占比后，实时同步 PTY 与网格（已连接时无需重连）。
     LaunchedEffect(termCols) {
         if (vm.state.value != SshState.IDLE) vm.resizeTerminal(termCols)
     }
-    SshScreen(vm = vm, profile = session.profile, settings = settings, onBack = onBack, onSettings = onSettings)
+    SshScreen(
+        vm = vm, profile = session.profile, settings = settings,
+        onBack = onBack, onSettings = onSettings,
+        paneWidthDp = paneWidthDp
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSettings, onBack: () -> Unit, onSettings: () -> Unit = {}) {
+fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSettings, onBack: () -> Unit, onSettings: () -> Unit = {}, paneWidthDp: Float? = null) {
     var tab by remember { mutableIntStateOf(0) }
     val state by vm.state.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -357,7 +440,7 @@ fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSetting
             vm.debugLogEnabled = settings.sshDebugLog && tab == 0
 
             when (tab) {
-                0 -> TerminalTab(vm, settings.terminalFont, settings.sshDebugLog)
+                0 -> TerminalTab(vm, settings.terminalFont, settings.sshDebugLog, settings.terminalWidth, paneWidthDp)
                 1 -> SftpTab(vm)
                 2 -> TunnelTab(vm)
             }
@@ -369,7 +452,7 @@ fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSetting
 }
 
 @Composable
-private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
+private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean, widthPercent: Int = 100, paneWidthDp: Float? = null) {
     val lines by vm.lines.collectAsStateWithLifecycle()
     val ctrlActive by vm.ctrlActive.collectAsStateWithLifecycle()
     val altActive by vm.altActive.collectAsStateWithLifecycle()
@@ -378,13 +461,15 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
     val listState = rememberLazyListState()
     val terminalFontFamily = TerminalFonts.familyOf(fontId)
 
-    // 终端比例关键：字号必须按“实际 PTY 列数”反推，让一行 N 个字符恰好横向铺满可用宽度。
-    // 列数由 SessionHost 按屏宽确定并写入 VM（与终端网格、PTY 完全一致），这里读取同一值，
-    // 避免因列数与字号用了不同的目标值导致长行超出屏宽自动折行、p10k 色块错位。
-    // 等宽 mono 字宽约为字号的 0.6 倍；左右各 8dp 内边距；行高约 1.2 倍兼顾紧凑与可读。
+    // 终端比例关键：字号必须按“实际 PTY 列数”反推，让一行 N 个字符恰好横向铺满终端内容区宽度。
+    // 列数由 SessionHost 按“屏宽×宽度占比”确定并写入 VM（与终端网格、PTY 完全一致），这里读取同一值，
+    // 避免因列数与字号用了不同的目标宽度导致长行超出屏宽自动折行、p10k 色块错位。
+    // 等宽 mono 字宽约为字号的 0.6 倍；内容区左右各 8dp 内边距；行高约 1.2 倍兼顾紧凑与可读。
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val paneW = paneWidthDp ?: screenWidthDp.toFloat()
+    val effectiveWidthDp = paneW * (widthPercent / 100f)
     val actualCols by vm.termCols.collectAsStateWithLifecycle()
-    val fontSp = ((screenWidthDp - 16f) / actualCols / 0.6f).coerceIn(9f, 30f)
+    val fontSp = ((effectiveWidthDp - 16f) / actualCols / 0.6f).coerceIn(6f, 40f)
     val lineSp = fontSp * 1.2f
 
     // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
@@ -439,13 +524,17 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
             }
         }
 
+        // 左右留白 = (窗格宽 - 终端内容宽)/2 + 8dp 内边距；宽度占比 100 时退化为左右 8dp（与原行为一致）。
+        val sideMarginDp = (paneW - effectiveWidthDp) / 2f + 8f
         LazyColumn(
             state = listState,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = sideMarginDp.dp, end = 8.dp, top = 6.dp, bottom = 6.dp
+            ),
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .background(Color(0xFF121212))
-                .padding(horizontal = 8.dp, vertical = 6.dp)
                 // 点击终端任意位置弹出系统键盘，无需可见输入框
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },

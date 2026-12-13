@@ -15,8 +15,8 @@ android {
         // v7a/universal=21（兼容 Android 5.0+ 老设备，运行库最低支持版本）。
         minSdk = 21
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.4.1"
+        versionCode = 15
+        versionName = "1.4.2"
 
         vectorDrawables {
             useSupportLibrary = true

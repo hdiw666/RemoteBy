@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -41,7 +43,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -51,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -75,16 +81,51 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     repository: ConnectionRepository,
     onBack: () -> Unit,
-    onHome: (() -> Unit)? = null   // 从主菜单进入时提供，用于底部导航切换回连接页
+    onHome: (() -> Unit)? = null,  // 从主菜单进入时提供，用于底部导航切换回连接页
+    initialSection: String = "general"
 ) {
     val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    // 三大板块：通用 / 功能设置 / 高级。功能设置板块内再分 SSH / VNC / RDP / 串流。
+    val boards = listOf("general", "features", "advanced")
+    val boardLabels = listOf(
+        stringResource(R.string.settings_tab_general),
+        stringResource(R.string.settings_board_features),
+        stringResource(R.string.settings_board_advanced)
+    )
+    val features = listOf("ssh", "vnc", "rdp", "stream")
+    val featureLabels = listOf(
+        stringResource(R.string.settings_tab_ssh),
+        stringResource(R.string.settings_tab_vnc),
+        stringResource(R.string.settings_tab_rdp),
+        stringResource(R.string.settings_tab_stream)
+    )
+    // 导航传入的 section：功能名直接定位到「功能设置」板块对应子栏；否则定位到对应板块。
+    var selectedBoard by remember(initialSection) {
+        mutableStateOf(
+            when (initialSection) {
+                "features" -> "features"
+                "advanced" -> "advanced"
+                in features -> "features"
+                else -> "general"
+            }
+        )
+    }
+    var selectedFeature by remember(initialSection) {
+        mutableStateOf(if (initialSection in features) initialSection else "ssh")
+    }
+    val boardIndex = boards.indexOf(selectedBoard).coerceAtLeast(0)
+    val featureIndex = features.indexOf(selectedFeature).coerceAtLeast(0)
+
     var showThemeDialog by remember { mutableStateOf(false) }
     var showManualColorDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showScaleDialog by remember { mutableStateOf(false) }
+    var showWidthDialog by remember { mutableStateOf(false) }
+    var showSplitDialog by remember { mutableStateOf(false) }
+    var showViewScaleDialog by remember { mutableStateOf(false) }
     var showKeyboardDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -145,201 +186,289 @@ fun SettingsScreen(
             }
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            // 外观
-            item { SectionLabel(stringResource(R.string.settings_section_appearance)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_dark_mode)) },
-                    supportingContent = { Text(darkModeLabel(settings.darkMode)) },
-                    leadingContent = { Icon(Icons.Default.DarkMode, contentDescription = null) },
-                    modifier = Modifier.clickable { showThemeDialog = true }
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        // 顶层板块标签
+        TabRow(selectedTabIndex = boardIndex) {
+            boards.forEachIndexed { index, key ->
+                Tab(
+                    selected = boardIndex == index,
+                    onClick = { selectedBoard = key },
+                    text = { Text(boardLabels[index]) }
                 )
             }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
-                    supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
-                    leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.dynamicColor,
-                            onCheckedChange = { scope.launch { repository.setDynamicColor(it) } }
-                        )
-                    }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_manual_color)) },
-                    supportingContent = { Text(manualThemeLabel(settings.manualTheme)) },
-                    leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
-                    modifier = Modifier.clickable { showManualColorDialog = true }
-                )
-            }
-
-            // 终端
-            item { SectionLabel(stringResource(R.string.settings_section_terminal)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_terminal_font)) },
-                    supportingContent = { Text(terminalFontLabel(settings.terminalFont)) },
-                    leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
-                    modifier = Modifier.clickable { showFontDialog = true }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_terminal_scale)) },
-                    supportingContent = { Text(terminalScaleLabel(settings.terminalScale)) },
-                    leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
-                    modifier = Modifier.clickable { showScaleDialog = true }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_keyboard_mode)) },
-                    supportingContent = { Text(keyboardModeLabel(settings.vncKeyboardMode)) },
-                    leadingContent = { Icon(Icons.Default.Keyboard, contentDescription = null) },
-                    modifier = Modifier.clickable { showKeyboardDialog = true }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_ssh_debug_log)) },
-                    supportingContent = { Text(stringResource(R.string.settings_ssh_debug_log_desc)) },
-                    leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
-                    trailingContent = {
-                        Switch(
-                            checked = settings.sshDebugLog,
-                            onCheckedChange = { scope.launch { repository.setSshDebugLog(it) } }
-                        )
-                    }
-                )
-            }
-
-            // 日志与诊断
-            item { SectionLabel(stringResource(R.string.log_section)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.log_view)) },
-                    supportingContent = { Text(stringResource(R.string.log_view_desc)) },
-                    leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
-                    modifier = Modifier.clickable { showLogDialog = true }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.log_export)) },
-                    supportingContent = { Text(stringResource(R.string.log_export_desc)) },
-                    leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
-                    modifier = Modifier.clickable {
-                        val intent = AppLogger.buildShareIntent(context)
-                        if (intent != null) {
-                            context.startActivity(Intent.createChooser(intent, context.getString(R.string.log_export)))
-                        } else {
-                            android.widget.Toast.makeText(context, context.getString(R.string.log_no_logs), android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.log_clear)) },
-                    supportingContent = { Text(stringResource(R.string.log_clear_desc)) },
-                    leadingContent = { Icon(Icons.Default.Delete, contentDescription = null) },
-                    modifier = Modifier.clickable { showClearLogConfirm = true }
-                )
-            }
-
-            // 远程桌面
-            item { SectionLabel(stringResource(R.string.settings_section_vnc)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_quality)) },
-                    supportingContent = { Text(qualityLabel(settings.vncQuality)) },
-                    leadingContent = { Icon(Icons.Default.Image, contentDescription = null) },
-                    modifier = Modifier.clickable { showQualityDialog = true }
-                )
-            }
-
-            // 通用
-            item { SectionLabel(stringResource(R.string.settings_section_general)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_language)) },
-                    supportingContent = { Text(languageLabel(currentLanguage)) },
-                    leadingContent = { Icon(Icons.Default.Language, contentDescription = null) },
-                    modifier = Modifier.clickable { showLanguageDialog = true }
-                )
-            }
-
-            // 关于
-            item { SectionLabel(stringResource(R.string.settings_section_about)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_about_title, BuildConfig.VERSION_NAME)) },
-                    supportingContent = { Text(stringResource(R.string.settings_about_desc)) },
-                    leadingContent = { Icon(Icons.Default.Info, contentDescription = null) }
-                )
-            }
-            item {
-                val updateSummary = when (val r = updateResult) {
-                    null -> stringResource(R.string.settings_check_update)
-                    is UpdateResult.Available -> stringResource(R.string.update_found, r.version)
-                    is UpdateResult.UpToDate -> stringResource(R.string.update_up_to_date)
-                    is UpdateResult.Failed -> stringResource(R.string.update_check_failed, r.reason)
+        }
+        // 功能设置板块的二级标签
+        if (selectedBoard == "features") {
+            TabRow(selectedTabIndex = featureIndex) {
+                features.forEachIndexed { index, key ->
+                    Tab(
+                        selected = featureIndex == index,
+                        onClick = { selectedFeature = key },
+                        text = { Text(featureLabels[index]) }
+                    )
                 }
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_check_update)) },
-                    supportingContent = { Text(updateSummary) },
-                    leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
-                    trailingContent = {
-                        if (checking) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        }
-                    },
-                    modifier = Modifier.clickable { checkUpdate() }
-                )
             }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_update_source)) },
-                    supportingContent = { Text(updateSourceLabel(settings.updateSource)) },
-                    leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
-                    modifier = Modifier.clickable { showUpdateSourceDialog = true }
-                )
-            }
-            item {
-                val githubUrl = "https://github.com/hdiw666/RemoteBy"
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_github)) },
-                    supportingContent = { Text(stringResource(R.string.settings_github_desc)) },
-                    leadingContent = { Icon(Icons.Default.Code, contentDescription = null) },
-                    modifier = Modifier.clickable {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(githubUrl)))
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // ===== 通用栏 =====
+            // ===== 通用板块：外观 + 语言 =====
+            if (selectedBoard == "general") {
+                item { SectionLabel(stringResource(R.string.settings_section_appearance)) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_dark_mode)) },
+                        supportingContent = { Text(darkModeLabel(settings.darkMode)) },
+                        leadingContent = { Icon(Icons.Default.DarkMode, contentDescription = null) },
+                        modifier = Modifier.clickable { showThemeDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
+                        supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
+                        leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.dynamicColor,
+                                onCheckedChange = { scope.launch { repository.setDynamicColor(it) } }
+                            )
                         }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_manual_color)) },
+                        supportingContent = { Text(manualThemeLabel(settings.manualTheme)) },
+                        leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
+                        modifier = Modifier.clickable { showManualColorDialog = true }
+                    )
+                }
+
+                item { SectionLabel(stringResource(R.string.settings_section_general)) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_language)) },
+                        supportingContent = { Text(languageLabel(currentLanguage)) },
+                        leadingContent = { Icon(Icons.Default.Language, contentDescription = null) },
+                        modifier = Modifier.clickable { showLanguageDialog = true }
+                    )
+                }
+
+            }
+
+            // ===== 高级板块：日志 + 关于/更新/开源 =====
+            if (selectedBoard == "advanced") {
+                item { SectionLabel(stringResource(R.string.log_section)) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.log_view)) },
+                        supportingContent = { Text(stringResource(R.string.log_view_desc)) },
+                        leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
+                        modifier = Modifier.clickable { showLogDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.log_export)) },
+                        supportingContent = { Text(stringResource(R.string.log_export_desc)) },
+                        leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
+                        modifier = Modifier.clickable {
+                            val intent = AppLogger.buildShareIntent(context)
+                            if (intent != null) {
+                                context.startActivity(Intent.createChooser(intent, context.getString(R.string.log_export)))
+                            } else {
+                                android.widget.Toast.makeText(context, context.getString(R.string.log_no_logs), android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.log_clear)) },
+                        supportingContent = { Text(stringResource(R.string.log_clear_desc)) },
+                        leadingContent = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        modifier = Modifier.clickable { showClearLogConfirm = true }
+                    )
+                }
+
+                item { SectionLabel(stringResource(R.string.settings_section_about)) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_about_title, BuildConfig.VERSION_NAME)) },
+                        supportingContent = { Text(stringResource(R.string.settings_about_desc)) },
+                        leadingContent = { Icon(Icons.Default.Info, contentDescription = null) }
+                    )
+                }
+                item {
+                    val updateSummary = when (val r = updateResult) {
+                        null -> stringResource(R.string.settings_check_update)
+                        is UpdateResult.Available -> stringResource(R.string.update_found, r.version)
+                        is UpdateResult.UpToDate -> stringResource(R.string.update_up_to_date)
+                        is UpdateResult.Failed -> stringResource(R.string.update_check_failed, r.reason)
                     }
-                )
-            }
-            item {
-                val giteeUrl = "https://gitee.com/hdiw666/RemoteBy"
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_gitee)) },
-                    supportingContent = { Text(stringResource(R.string.settings_gitee_desc)) },
-                    leadingContent = { Icon(Icons.Default.Link, contentDescription = null) },
-                    modifier = Modifier.clickable {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(giteeUrl)))
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_check_update)) },
+                        supportingContent = { Text(updateSummary) },
+                        leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
+                        trailingContent = {
+                            if (checking) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            }
+                        },
+                        modifier = Modifier.clickable { checkUpdate() }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_update_source)) },
+                        supportingContent = { Text(updateSourceLabel(settings.updateSource)) },
+                        leadingContent = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
+                        modifier = Modifier.clickable { showUpdateSourceDialog = true }
+                    )
+                }
+                item {
+                    val githubUrl = "https://github.com/hdiw666/RemoteBy"
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_github)) },
+                        supportingContent = { Text(stringResource(R.string.settings_github_desc)) },
+                        leadingContent = { Icon(Icons.Default.Code, contentDescription = null) },
+                        modifier = Modifier.clickable {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(githubUrl)))
+                            }
                         }
-                    }
-                )
+                    )
+                }
+                item {
+                    val giteeUrl = "https://gitee.com/hdiw666/RemoteBy"
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_gitee)) },
+                        supportingContent = { Text(stringResource(R.string.settings_gitee_desc)) },
+                        leadingContent = { Icon(Icons.Default.Link, contentDescription = null) },
+                        modifier = Modifier.clickable {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(giteeUrl)))
+                            }
+                        }
+                    )
+                }
             }
+
+            // ===== SSH 栏 =====
+            if (selectedBoard == "features" && selectedFeature == "ssh") {
+                item { SectionLabel(stringResource(R.string.settings_section_terminal)) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_terminal_font)) },
+                        supportingContent = { Text(terminalFontLabel(settings.terminalFont)) },
+                        leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
+                        modifier = Modifier.clickable { showFontDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_terminal_scale)) },
+                        supportingContent = { Text(terminalScaleLabel(settings.terminalScale)) },
+                        leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
+                        modifier = Modifier.clickable { showScaleDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_terminal_width)) },
+                        supportingContent = { Text("${settings.terminalWidth}%") },
+                        leadingContent = { Icon(Icons.Default.TextFields, contentDescription = null) },
+                        modifier = Modifier.clickable { showWidthDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_ssh_split_mode)) },
+                        supportingContent = { Text(sshSplitModeLabel(settings.sshSplitMode)) },
+                        leadingContent = { Icon(Icons.Default.Link, contentDescription = null) },
+                        modifier = Modifier.clickable { showSplitDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_ssh_debug_log)) },
+                        supportingContent = { Text(stringResource(R.string.settings_ssh_debug_log_desc)) },
+                        leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.sshDebugLog,
+                                onCheckedChange = { scope.launch { repository.setSshDebugLog(it) } }
+                            )
+                        }
+                    )
+                }
+            }
+
+            // ===== VNC 栏 =====
+            if (selectedBoard == "features" && selectedFeature == "vnc") {
+                item { SectionLabel(stringResource(R.string.settings_section_vnc)) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_keyboard_mode)) },
+                        supportingContent = { Text(keyboardModeLabel(settings.vncKeyboardMode)) },
+                        leadingContent = { Icon(Icons.Default.Keyboard, contentDescription = null) },
+                        modifier = Modifier.clickable { showKeyboardDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_view_scale)) },
+                        supportingContent = { Text(viewScaleModeLabel(settings.viewScaleMode)) },
+                        leadingContent = { Icon(Icons.Default.Image, contentDescription = null) },
+                        modifier = Modifier.clickable { showViewScaleDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_quality)) },
+                        supportingContent = { Text(qualityLabel(settings.vncQuality)) },
+                        leadingContent = { Icon(Icons.Default.Image, contentDescription = null) },
+                        modifier = Modifier.clickable { showQualityDialog = true }
+                    )
+                }
+            }
+
+            // ===== RDP 栏 =====
+            if (selectedBoard == "features" && selectedFeature == "rdp") {
+                item { SectionLabel(stringResource(R.string.settings_tab_rdp)) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_view_scale)) },
+                        supportingContent = { Text(viewScaleModeLabel(settings.viewScaleMode)) },
+                        leadingContent = { Icon(Icons.Default.Image, contentDescription = null) },
+                        modifier = Modifier.clickable { showViewScaleDialog = true }
+                    )
+                }
+            }
+
+            // ===== 串流栏 =====
+            if (selectedBoard == "features" && selectedFeature == "stream") {
+                item { SectionLabel(stringResource(R.string.section_stream)) }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_view_scale)) },
+                        supportingContent = { Text(viewScaleModeLabel(settings.viewScaleMode)) },
+                        leadingContent = { Icon(Icons.Default.Image, contentDescription = null) },
+                        modifier = Modifier.clickable { showViewScaleDialog = true }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_ssh_debug_log)) },
+                        supportingContent = { Text(stringResource(R.string.log_view_desc)) },
+                        leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
+                        modifier = Modifier.clickable { showLogDialog = true }
+                    )
+                }
+            }
+        }
         }
     }
 
@@ -382,12 +511,57 @@ fun SettingsScreen(
     }
 
     if (showScaleDialog) {
-        SingleChoiceDialog(
+        SliderDialog(
             title = stringResource(R.string.settings_terminal_scale),
-            options = listOf(70, 85, 100, 115, 130, 150).map { it to terminalScaleLabel(it) },
-            selected = settings.terminalScale,
-            onSelect = { scope.launch { repository.setTerminalScale(it) } },
+            hint = stringResource(R.string.settings_terminal_scale_hint),
+            value = settings.terminalScale.toFloat(),
+            valueRange = 50f..200f,
+            valueLabel = { terminalScaleLabel(it.toInt()) },
+            onValueChange = { scope.launch { repository.setTerminalScale(it.toInt()) } },
             onDismiss = { showScaleDialog = false }
+        )
+    }
+
+    if (showWidthDialog) {
+        SliderDialog(
+            title = stringResource(R.string.settings_terminal_width),
+            hint = stringResource(R.string.settings_terminal_width_hint),
+            value = settings.terminalWidth.toFloat(),
+            valueRange = 60f..100f,
+            valueLabel = { "$it%" },
+            onValueChange = { scope.launch { repository.setTerminalWidth(it.toInt()) } },
+            onDismiss = { showWidthDialog = false }
+        )
+    }
+
+    if (showSplitDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.settings_ssh_split_mode),
+            options = listOf(
+                "none" to stringResource(R.string.settings_ssh_split_none),
+                "vertical" to stringResource(R.string.settings_ssh_split_vertical),
+                "horizontal" to stringResource(R.string.settings_ssh_split_horizontal)
+            ),
+            selected = settings.sshSplitMode,
+            onSelect = { scope.launch { repository.setSshSplitMode(it) } },
+            onDismiss = { showSplitDialog = false },
+            footer = stringResource(R.string.settings_ssh_split_hint)
+        )
+    }
+
+    if (showViewScaleDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.settings_view_scale),
+            options = listOf(
+                "fit" to stringResource(R.string.settings_view_scale_fit),
+                "fill" to stringResource(R.string.settings_view_scale_fill),
+                "stretch" to stringResource(R.string.settings_view_scale_stretch),
+                "original" to stringResource(R.string.settings_view_scale_original)
+            ),
+            selected = settings.viewScaleMode,
+            onSelect = { scope.launch { repository.setViewScaleMode(it) } },
+            onDismiss = { showViewScaleDialog = false },
+            footer = stringResource(R.string.settings_view_scale_hint)
         )
     }
 
@@ -565,6 +739,59 @@ private fun SectionLabel(text: String) {
     )
 }
 
+/** 通用无级滑块对话框：拖动即时回调，实时生效。 */
+@Composable
+private fun SliderDialog(
+    title: String,
+    hint: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    valueLabel: @Composable (Float) -> String,
+    onValueChange: (Float) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var current by remember(value) { mutableStateOf(value) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(12.dp))
+                Text(
+                    valueLabel(current),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
+                Slider(
+                    value = current,
+                    valueRange = valueRange,
+                    onValueChange = { v ->
+                        current = v
+                        onValueChange(v)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(valueLabel(valueRange.start), style = MaterialTheme.typography.labelSmall)
+                    Text(valueLabel(valueRange.endInclusive), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        }
+    )
+}
+
 /** 通用单选对话框。options 为 值 -> 显示文本。 */
 @Composable
 private fun <T> SingleChoiceDialog(
@@ -572,13 +799,22 @@ private fun <T> SingleChoiceDialog(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    footer: String? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
+                if (footer != null) {
+                    Text(
+                        footer,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
                 options.forEach { (value, label) ->
                     Row(
                         modifier = Modifier
@@ -620,14 +856,22 @@ private fun darkModeLabel(value: Boolean?): String = when (value) {
 }
 
 @Composable
-private fun terminalScaleLabel(percent: Int): String = when (percent) {
-    70 -> stringResource(R.string.settings_scale_70)
-    85 -> stringResource(R.string.settings_scale_85)
-    100 -> stringResource(R.string.settings_scale_100)
-    115 -> stringResource(R.string.settings_scale_115)
-    130 -> stringResource(R.string.settings_scale_130)
-    150 -> stringResource(R.string.settings_scale_150)
-    else -> "$percent%"
+private fun terminalScaleLabel(percent: Int): String =
+    if (percent == 100) stringResource(R.string.settings_scale_100) else "$percent%"
+
+@Composable
+private fun sshSplitModeLabel(mode: String): String = when (mode) {
+    "vertical" -> stringResource(R.string.settings_ssh_split_vertical)
+    "horizontal" -> stringResource(R.string.settings_ssh_split_horizontal)
+    else -> stringResource(R.string.settings_ssh_split_none)
+}
+
+@Composable
+private fun viewScaleModeLabel(mode: String): String = when (mode) {
+    "fill" -> stringResource(R.string.settings_view_scale_fill)
+    "stretch" -> stringResource(R.string.settings_view_scale_stretch)
+    "original" -> stringResource(R.string.settings_view_scale_original)
+    else -> stringResource(R.string.settings_view_scale_fit)
 }
 
 private fun terminalFontLabel(id: String): String = when (id) {

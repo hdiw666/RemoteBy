@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +65,7 @@ import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.stream.SimpleVideoRenderer
 import com.remoteby.app.stream.StreamManager
 import com.remoteby.app.util.AppLogger
+import com.remoteby.app.util.L10n
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,13 +80,16 @@ import kotlinx.coroutines.withContext
 fun StreamRoute(
     profileId: String,
     repository: com.remoteby.app.data.ConnectionRepository,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val manager = remember { StreamManager(context) }
 
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by repository.settings.collectAsStateWithLifecycle(initialValue = com.remoteby.app.data.AppSettings())
+    val viewScaleMode = settings.viewScaleMode
     val profile = remember(profileId, connections) { connections.find { it.id == profileId } }
     if (profile == null) {
         Centered {
@@ -140,6 +145,11 @@ fun StreamRoute(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
+                },
+                actions = {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
+                    }
                 }
             )
         }
@@ -183,7 +193,7 @@ fun StreamRoute(
                 onQualityChange = { quality = it },
                 onPick = { app ->
                     phase = Phase.STREAMING
-                    startStreamLoop(manager, scope, profile, app, quality,
+                    startStreamLoop(manager, scope, profile, app, quality, viewScaleMode,
                         onStage = { statusText = textStage.format(it) },
                         onConnected = { statusText = textConnected },
                         onError = { msg ->
@@ -412,6 +422,7 @@ private fun startStreamLoop(
     profile: ConnectionProfile,
     app: NvApp,
     quality: StreamManager.Quality,
+    scaleMode: String,
     onStage: (String) -> Unit,
     onConnected: () -> Unit,
     onError: (String) -> Unit,
@@ -424,6 +435,7 @@ private fun startStreamLoop(
                 port = profile.port,
                 app = app,
                 quality = quality,
+                scaleMode = scaleMode,
                 surfaceProvider = object : SimpleVideoRenderer.SurfaceProvider {
                     // 注意：真正的 surface provider 在 StreamingView 里；这里用一个可更新的持有者
                     override fun getSurface(): Surface? = StreamSurfaceHolder.current
@@ -437,7 +449,7 @@ private fun startStreamLoop(
                 }
             )
         } catch (t: Throwable) {
-            withContext(Dispatchers.Main) { onError(t.message ?: "串流失败") }
+            withContext(Dispatchers.Main) { onError(t.message ?: L10n.pick("串流失败", "Streaming failed")) }
         }
     }
 }

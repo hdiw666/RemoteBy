@@ -16,13 +16,14 @@ import com.remoteby.app.ui.screens.VncRoute
 
 object Routes {
     const val HOME = "home"
-    const val SETTINGS = "settings?fromHome={fromHome}"
+    const val SETTINGS = "settings?fromHome={fromHome}&section={section}"
     const val VNC = "vnc/{id}"
     const val SSH = "ssh/{id}"
     const val RDP = "rdp/{id}"
     const val STREAM = "stream/{id}"
 
-    fun settings(fromHome: Boolean) = "settings?fromHome=$fromHome"
+    /** 功能页快捷设置：section 指定打开设置页时定位到哪个功能栏（general/vnc/ssh/rdp/stream）。 */
+    fun settings(fromHome: Boolean, section: String = "general") = "settings?fromHome=$fromHome&section=$section"
     fun vnc(id: String) = "vnc/$id"
     fun ssh(id: String) = "ssh/$id"
     fun rdp(id: String) = "rdp/$id"
@@ -47,11 +48,16 @@ fun AppNavHost(repository: ConnectionRepository) {
 
         composable(
             route = Routes.SETTINGS,
-            arguments = listOf(navArgument("fromHome") { type = NavType.BoolType; defaultValue = false })
+            arguments = listOf(
+                navArgument("fromHome") { type = NavType.BoolType; defaultValue = false },
+                navArgument("section") { type = NavType.StringType; defaultValue = "general" }
+            )
         ) { entry ->
             val fromHome = entry.arguments?.getBoolean("fromHome") ?: false
+            val section = entry.arguments?.getString("section") ?: "general"
             SettingsScreen(
                 repository = repository,
+                initialSection = section,
                 onBack = { navController.popBackStack() },
                 // 从主菜单进入时显示底部导航切换按钮、去掉返回箭头；从会话页进入时保留返回箭头
                 onHome = if (fromHome) ({ navController.popBackStack(Routes.HOME, false) }) else null
@@ -67,7 +73,7 @@ fun AppNavHost(repository: ConnectionRepository) {
                 repository = repository,
                 profileId = id,
                 onBack = { navController.popBackStack() },
-                onSettings = { navController.navigate(Routes.settings(false)) }
+                onSettings = { navController.navigate(Routes.settings(false, "vnc")) }
             )
         }
 
@@ -80,7 +86,7 @@ fun AppNavHost(repository: ConnectionRepository) {
                 repository = repository,
                 profileId = id,
                 onBack = { navController.popBackStack() },
-                onSettings = { navController.navigate(Routes.settings(false)) }
+                onSettings = { navController.navigate(Routes.settings(false, "ssh")) }
             )
         }
 
@@ -93,7 +99,7 @@ fun AppNavHost(repository: ConnectionRepository) {
                 repository = repository,
                 profileId = id,
                 onBack = { navController.popBackStack() },
-                onSettings = { navController.navigate(Routes.settings(false)) }
+                onSettings = { navController.navigate(Routes.settings(false, "rdp")) }
             )
         }
 
@@ -105,7 +111,8 @@ fun AppNavHost(repository: ConnectionRepository) {
             StreamRoute(
                 profileId = id,
                 repository = repository,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onSettings = { navController.navigate(Routes.settings(false, "stream")) }
             )
         }
     }

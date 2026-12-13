@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.ssh.VncSshTunnel
 import com.remoteby.app.util.AppLogger
+import com.remoteby.app.util.L10n
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,20 +73,23 @@ class VncViewModel : ViewModel() {
         }
         viewModelScope.launch(Dispatchers.IO) {
             _state.value = VncState.CONNECTING
-            _message.value = "正在建立 SSH 隧道…"
+            _message.value = L10n.pick("正在建立 SSH 隧道…", "Establishing SSH tunnel…")
             try {
                 val t = VncSshTunnel()
                 val boundPort = t.open(sshProfile, profile.host, profile.port)
                 tunnel = t
                 AppLogger.i("VNC", "SSH 隧道已建立 本地端口=$boundPort")
-                _message.value = "SSH 隧道已建立，正在连接 VNC（本地端口 $boundPort）"
+                _message.value = L10n.pick(
+                    "SSH 隧道已建立，正在连接 VNC（本地端口 $boundPort）",
+                    "SSH tunnel established, connecting to VNC (local port $boundPort)"
+                )
                 withContext(Dispatchers.Main) {
                     startEngine("127.0.0.1", boundPort, profile.password, quality)
                 }
             } catch (e: Exception) {
                 AppLogger.e("VNC", "SSH 隧道建立失败", e)
                 _state.value = VncState.ERROR
-                _message.value = "SSH 隧道建立失败: ${e.message ?: e.javaClass.simpleName}"
+                _message.value = L10n.pick("SSH 隧道建立失败", "SSH tunnel setup failed") + ": " + (e.message ?: e.javaClass.simpleName)
             }
         }
     }

@@ -82,6 +82,13 @@
 
     <!-- 设置 -->
     <string name="settings_title">设置</string>
+    <string name="settings_tab_general">通用</string>
+    <string name="settings_board_features">功能设置</string>
+    <string name="settings_board_advanced">高级</string>
+    <string name="settings_tab_ssh">SSH</string>
+    <string name="settings_tab_vnc">VNC</string>
+    <string name="settings_tab_rdp">RDP</string>
+    <string name="settings_tab_stream">串流</string>
     <string name="settings_section_appearance">外观</string>
     <string name="settings_dark_mode">深色模式</string>
     <string name="settings_dark_follow">跟随系统</string>
@@ -111,6 +118,20 @@
     <string name="settings_scale_115">115% · 较大</string>
     <string name="settings_scale_130">130% · 大</string>
     <string name="settings_scale_150">150% · 很大（显示更少行）</string>
+    <string name="settings_terminal_scale_hint">拖动滑块无级调节，50%% 最小 ~ 200%% 最大，实时生效</string>
+    <string name="settings_terminal_width">终端画面宽度</string>
+    <string name="settings_terminal_width_hint">100%% 铺满屏宽；调小可留出左右边距。实时生效</string>
+    <string name="settings_ssh_split_mode">多终端分屏</string>
+    <string name="settings_ssh_split_none">不分屏（标签切换）</string>
+    <string name="settings_ssh_split_vertical">上下分屏</string>
+    <string name="settings_ssh_split_horizontal">左右分屏</string>
+    <string name="settings_ssh_split_hint">开启后打开两个终端，拖动中间分隔条调整比例</string>
+    <string name="settings_view_scale">画面缩放模式</string>
+    <string name="settings_view_scale_fit">适应（完整显示）</string>
+    <string name="settings_view_scale_fill">填充（裁切铺满）</string>
+    <string name="settings_view_scale_stretch">拉伸（铺满变形）</string>
+    <string name="settings_view_scale_original">原始 1:1</string>
+    <string name="settings_view_scale_hint">对 VNC / RDP / 串流画面生效</string>
     <string name="settings_keyboard_mode">VNC 键盘布局</string>
     <string name="settings_keyboard_simple">简洁</string>
     <string name="settings_keyboard_full">完整</string>

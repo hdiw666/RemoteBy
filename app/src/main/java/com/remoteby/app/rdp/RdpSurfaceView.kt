@@ -32,10 +32,23 @@ class RdpSurfaceView @JvmOverloads constructor(
     private var bitmapH = 0
     private var lastSeq = -1
 
-    private var fitScale = 1f
+    private var scaleX = 1f
+    private var scaleY = 1f
     private var userScale = 1f
     private var offsetX = 0f
     private var offsetY = 0f
+    /** 画面缩放模式：fit / fill / stretch / original */
+    @Volatile private var scaleMode = "fit"
+
+    /** 设置画面缩放模式并重新计算缩放。 */
+    fun setScaleMode(mode: String) {
+        if (scaleMode != mode) {
+            scaleMode = mode
+            userScale = 1f
+            recalc(width, height)
+            render()
+        }
+    }
 
     private var pointerListener: ((x: Int, y: Int, mask: Int) -> Unit)? = null
 
@@ -79,7 +92,7 @@ class RdpSurfaceView @JvmOverloads constructor(
     fun render() { dirty = true }
 
     /** 当前显示缩放（fit × 用户捏合缩放），供独立触摸板把屏幕位移折算为远端像素 */
-    fun getDisplayScale(): Float = fitScale * userScale
+    fun getDisplayScale(): Float = minOf(scaleX, scaleY)
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         running.set(true)
@@ -141,7 +154,7 @@ class RdpSurfaceView @JvmOverloads constructor(
                         if (!bmp.isRecycled) {
                             canvas.save()
                             canvas.translate(offsetX, offsetY)
-                            canvas.scale(fitScale * userScale, fitScale * userScale)
+                            canvas.scale(scaleX, scaleY)
                             canvas.drawBitmap(bmp, 0f, 0f, paint)
                             canvas.restore()
                         }
@@ -157,18 +170,23 @@ class RdpSurfaceView @JvmOverloads constructor(
     private fun recalc(viewW: Int, viewH: Int) {
         val w = bitmapW; val h = bitmapH
         if (w == 0 || h == 0 || viewW == 0 || viewH == 0) return
-        fitScale = min(viewW.toFloat() / w, viewH.toFloat() / h)
-        val total = fitScale * userScale
-        offsetX = (viewW - w * total) / 2f
-        offsetY = (viewH - h * total) / 2f
+        val (baseX, baseY) = when (scaleMode) {
+            "fill" -> { val s = maxOf(viewW.toFloat() / w, viewH.toFloat() / h); s to s }
+            "stretch" -> viewW.toFloat() / w to viewH.toFloat() / h
+            "original" -> 1f to 1f
+            else -> { val s = minOf(viewW.toFloat() / w, viewH.toFloat() / h); s to s }
+        }
+        scaleX = baseX * userScale
+        scaleY = baseY * userScale
+        offsetX = (viewW - w * scaleX) / 2f
+        offsetY = (viewH - h * scaleY) / 2f
     }
 
     private fun map(screenX: Float, screenY: Float): Pair<Int, Int> {
         val w = bitmapW; val h = bitmapH
-        if (w == 0 || h == 0) return 0 to 0
-        val total = fitScale * userScale
-        val x = ((screenX - offsetX) / total).toInt().coerceIn(0, w - 1)
-        val y = ((screenY - offsetY) / total).toInt().coerceIn(0, h - 1)
+        if (w == 0 || h == 0 || scaleX <= 0f || scaleY <= 0f) return 0 to 0
+        val x = ((screenX - offsetX) / scaleX).toInt().coerceIn(0, w - 1)
+        val y = ((screenY - offsetY) / scaleY).toInt().coerceIn(0, h - 1)
         return x to y
     }
 }

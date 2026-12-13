@@ -42,8 +42,27 @@ public class SimpleVideoRenderer extends VideoDecoderRenderer {
     private final AtomicBoolean stopping = new AtomicBoolean(true);
     private Thread outputThread;
 
+    /** 画面缩放模式：fit / fill / stretch / original（fit/fill 通过 MediaCodec 缩放模式实现） */
+    private volatile String scaleMode = "fit";
+
     public SimpleVideoRenderer(SurfaceProvider surfaceProvider) {
         this.surfaceProvider = surfaceProvider;
+    }
+
+    public void setScaleMode(String mode) {
+        if (mode != null) this.scaleMode = mode;
+    }
+
+    /** 按当前模式设置解码器视频缩放方式；在 configure 之后调用。 */
+    private void applyVideoScalingMode() {
+        try {
+            int m = "fill".equals(scaleMode)
+                    ? MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+                    : MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT;
+            codec.setVideoScalingMode(m);
+        } catch (Throwable t) {
+            LimeLog.warning(TAG + " setVideoScalingMode failed: " + t);
+        }
     }
 
     @Override
@@ -92,6 +111,7 @@ public class SimpleVideoRenderer extends VideoDecoderRenderer {
                 mf.setInteger(MediaFormat.KEY_FRAME_RATE, refreshRate);
                 codec.configure(mf, surface, null, 0);
                 codec.start();
+                applyVideoScalingMode();
                 startOutputThread();
             }
         } catch (Throwable t) {
@@ -108,6 +128,7 @@ public class SimpleVideoRenderer extends VideoDecoderRenderer {
             mf.setInteger(MediaFormat.KEY_FRAME_RATE, refreshRate);
             codec.configure(mf, surface, null, 0);
             codec.start();
+            applyVideoScalingMode();
             configured = true;
             startOutputThread();
             LimeLog.info(TAG + " decoder configured on first frame");

@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.freerdp.freerdpcore.services.LibFreeRDP
+import com.remoteby.app.util.L10n
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -241,10 +242,10 @@ class RdpEngine(
     private fun friendlyError(t: Throwable): String {
         val m = t.message ?: t.javaClass.simpleName
         return when {
-            m.contains("refused", true) -> "连接被拒绝，请确认远程桌面已启用"
-            m.contains("timeout", true) -> "连接超时，请检查主机与端口"
-            m.contains("credential", true) || m.contains("auth", true) -> "认证失败，请检查用户名密码"
-            m.contains("证书", true) || m.contains("cert", true) -> "证书校验失败"
+            m.contains("refused", true) -> L10n.pick("连接被拒绝，请确认远程桌面已启用", "Connection refused. Please check Remote Desktop is enabled")
+            m.contains("timeout", true) -> L10n.pick("连接超时，请检查主机与端口", "Connection timed out. Please check the host and port")
+            m.contains("credential", true) || m.contains("auth", true) -> L10n.pick("认证失败，请检查用户名密码", "Authentication failed. Please check the username and password")
+            m.contains("证书", true) || m.contains("cert", true) -> L10n.pick("证书校验失败", "Certificate verification failed")
             else -> m
         }
     }

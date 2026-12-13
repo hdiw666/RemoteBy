@@ -50,6 +50,37 @@ class VncGlView @JvmOverloads constructor(
     @Volatile private var userScale = 1f
     @Volatile private var panX = 0f
     @Volatile private var panY = 0f
+    /** 画面缩放模式：fit(适应) / fill(填充裁切) / stretch(拉伸) / original(1:1原始)。 */
+    @Volatile private var scaleMode = "fit"
+
+    /** 设置画面缩放模式并重置平移/缩放，使其立即生效。 */
+    fun setScaleMode(mode: String) {
+        if (scaleMode != mode) {
+            scaleMode = mode
+            userScale = 1f
+            panX = 0f
+            panY = 0f
+            requestRender()
+        }
+    }
+
+    /**
+     * 按缩放模式计算 X/Y 方向的缩放因子（不含用户捏合缩放）。
+     * fit=等比完整显示，fill=等比铺满裁切，stretch=非等比铺满，original=1像素对1像素。
+     */
+    private fun baseScale(mode: String, viewW: Float, viewH: Float, drawW: Float, drawH: Float): Pair<Float, Float> {
+        if (drawW <= 0f || drawH <= 0f) return 1f to 1f
+        return when (mode) {
+            "fill" -> {
+                val s = maxOf(viewW / drawW, viewH / drawH); s to s
+            }
+            "stretch" -> viewW / drawW to viewH / drawH
+            "original" -> 1f to 1f
+            else -> {
+                val s = minOf(viewW / drawW, viewH / drawH); s to s
+            }
+        }
+    }
 
     // ===== 输入模式状态 =====
     @Volatile private var inputMode = VncInputMode.MOUSE
@@ -346,17 +377,26 @@ class VncGlView @JvmOverloads constructor(
 
     private fun currentScale(): Float {
         if (frameW == 0 || frameH == 0 || width == 0 || height == 0) return 1f
-        return min(width.toFloat() / frameW, height.toFloat() / frameH) * userScale
+        val (bx, by) = baseScale(scaleMode, width.toFloat(), height.toFloat(), frameW.toFloat(), frameH.toFloat())
+        // 相对位移用较小的方向作为灵敏度基准，避免拉伸模式某一方向过快
+        return minOf(bx, by) * userScale
+    }
+
+    /** 当前 X/Y 方向的缩放因子（含用户捏合缩放），用于精确坐标映射与居中。 */
+    private fun currentScales(): Pair<Float, Float> {
+        if (frameW == 0 || frameH == 0 || width == 0 || height == 0) return 1f to 1f
+        val (bx, by) = baseScale(scaleMode, width.toFloat(), height.toFloat(), frameW.toFloat(), frameH.toFloat())
+        return (bx * userScale) to (by * userScale)
     }
 
     /** 相对模式：把虚拟指针保持大致居中，手指不动也能继续滑动（对齐 AVNC 手感） */
     private fun centerOnPointer(px: Int, py: Int) {
-        val s = currentScale()
-        if (s <= 0f) return
-        val screenX = px * s
-        val screenY = py * s
-        val offXBase = (width - frameW * s) / 2f
-        val offYBase = (height - frameH * s) / 2f
+        val (sx, sy) = currentScales()
+        if (sx <= 0f || sy <= 0f) return
+        val screenX = px * sx
+        val screenY = py * sy
+        val offXBase = (width - frameW * sx) / 2f
+        val offYBase = (height - frameH * sy) / 2f
         panX = width / 2f - offXBase - screenX
         panY = height / 2f - offYBase - screenY
     }
@@ -364,11 +404,11 @@ class VncGlView @JvmOverloads constructor(
     /** 把屏幕坐标映射到远端帧缓冲坐标 */
     private fun map(screenX: Float, screenY: Float): Pair<Int, Int> {
         if (frameW == 0 || frameH == 0 || width == 0 || height == 0) return 0 to 0
-        val total = currentScale()
-        val offX = (width - frameW * total) / 2f + panX
-        val offY = (height - frameH * total) / 2f + panY
-        val x = ((screenX - offX) / total).toInt().coerceIn(0, frameW - 1)
-        val y = ((screenY - offY) / total).toInt().coerceIn(0, frameH - 1)
+        val (sx, sy) = currentScales()
+        val offX = (width - frameW * sx) / 2f + panX
+        val offY = (height - frameH * sy) / 2f + panY
+        val x = ((screenX - offX) / sx).toInt().coerceIn(0, frameW - 1)
+        val y = ((screenY - offY) / sy).toInt().coerceIn(0, frameH - 1)
         return x to y
     }
 
@@ -429,16 +469,17 @@ class VncGlView @JvmOverloads constructor(
             if (drawW <= 0f || drawH <= 0f) return
             if (viewW <= 0f || viewH <= 0f) return
 
-            val fit = min(viewW / drawW, viewH / drawH)
-            val s = fit * userScale
-            val offX = (viewW - drawW * s) / 2f + panX
-            val offY = (viewH - drawH * s) / 2f + panY
+            val (baseX, baseY) = baseScale(scaleMode, viewW, viewH, drawW, drawH)
+            val sx = baseX * userScale
+            val sy = baseY * userScale
+            val offX = (viewW - drawW * sx) / 2f + panX
+            val offY = (viewH - drawH * sy) / 2f + panY
 
             // 正交投影：GL 的 Y 轴向上，帧坐标 Y 向下，翻转 Y（与原版一致）
             Matrix.setIdentityM(projection, 0)
             Matrix.orthoM(projection, 0, 0f, viewW, -viewH, 0f, -1f, 1f)
             Matrix.translateM(projection, 0, offX, -offY, 0f)
-            Matrix.scaleM(projection, 0, s, -s, 1f)
+            Matrix.scaleM(projection, 0, sx, -sy, 1f)
 
             program.useProgram()
             program.setUniforms(projection)

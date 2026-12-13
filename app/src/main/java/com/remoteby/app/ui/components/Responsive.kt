@@ -17,9 +17,23 @@ object Responsive {
     /** 平板 / 大屏断点：宽度 >= 600dp */
     const val WIDE_DP = 600
 
+    /** 布局模式常量：auto=按屏宽自动 / phone=强制手机单栏 / tablet=强制平板侧栏多列 */
+    const val MODE_AUTO = "auto"
+    const val MODE_PHONE = "phone"
+    const val MODE_TABLET = "tablet"
+    val modes = listOf(MODE_AUTO, MODE_PHONE, MODE_TABLET)
+
     @Composable
     fun isWideScreen(): Boolean =
         LocalConfiguration.current.screenWidthDp >= WIDE_DP
+
+    /** 按用户选择的布局模式判断是否宽屏：phone 恒 false，tablet 恒 true，auto 按屏宽。 */
+    @Composable
+    fun isWideScreen(uiMode: String): Boolean = when (uiMode) {
+        MODE_PHONE -> false
+        MODE_TABLET -> true
+        else -> isWideScreen()
+    }
 
     @Composable
     fun isLandscape(): Boolean {

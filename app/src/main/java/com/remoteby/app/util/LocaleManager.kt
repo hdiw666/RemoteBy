@@ -63,8 +63,8 @@ object LocaleManager {
 
     /** 设置页展示用：语言标识 -> 显示名（本地化标签） */
     fun displayName(lang: String): String = when (lang) {
-        ZH -> "简体中文"
+        ZH -> "简体中文" // 语言名显示自身，无需翻译
         EN -> "English"
-        else -> "跟随系统"
+        else -> L10n.pick("跟随系统", "Follow system")
     }
 }

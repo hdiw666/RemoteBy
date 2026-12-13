@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mouse
@@ -78,6 +79,7 @@ import com.remoteby.app.R
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.data.GameKeyPresets
+import com.remoteby.app.util.L10n
 import com.remoteby.app.ui.components.Responsive
 import com.remoteby.app.ui.theme.ManualThemes
 import com.remoteby.app.ui.theme.TerminalFonts
@@ -164,6 +166,8 @@ fun SettingsScreen(
     var showUpdateSourceDialog by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
     var showClearLogConfirm by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var showUiModeDialog by remember { mutableStateOf(false) }
 
     // 自动更新检测
     var checking by remember { mutableStateOf(false) }
@@ -184,7 +188,7 @@ fun SettingsScreen(
     // 每次重组读取当前语言（语言切换会触发 Activity 重建）
     val currentLanguage = LocaleManager.getLanguage(context)
 
-    val wide = Responsive.isWideScreen()
+    val wide = Responsive.isWideScreen(settings.uiMode)
     // 宽屏且从主菜单进入时，页面切换用左侧常驻 rail；否则沿用底部导航/返回箭头
     val showRail = wide && onHome != null
     Row(modifier = Modifier.fillMaxSize()) {
@@ -294,10 +298,18 @@ fun SettingsScreen(
                         }
                         item {
                             ListItem(
-                                headlineContent = { Text("界面风格") },
+                                headlineContent = { Text(stringResource(R.string.settings_theme_style)) },
                                 supportingContent = { Text(themeStyleLabel(settings.themeStyle)) },
                                 leadingContent = { Icon(Icons.Default.Palette, contentDescription = null) },
                                 modifier = Modifier.clickable { showStyleDialog = true }
+                            )
+                        }
+                        item {
+                            ListItem(
+                                headlineContent = { Text(stringResource(R.string.settings_ui_mode)) },
+                                supportingContent = { Text(uiModeLabel(settings.uiMode)) },
+                                leadingContent = { Icon(Icons.Default.Link, contentDescription = null) },
+                                modifier = Modifier.clickable { showUiModeDialog = true }
                             )
                         }
                         // 动态取色/手动配色仅 MD3 风格下有自适应意义；流畅/经典为固定配色
@@ -402,25 +414,25 @@ fun SettingsScreen(
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("分屏比例") },
-                                            supportingContent = { Text("${(settings.sshSplitRatio * 100).toInt()}% · 拖动分隔条也可调整") },
+                                            headlineContent = { Text(stringResource(R.string.settings_split_ratio)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_split_ratio_value, (settings.sshSplitRatio * 100).toInt())) },
                                             leadingContent = { Icon(Icons.Default.Link, contentDescription = null) },
                                             modifier = Modifier.clickable { showSplitRatioDialog = true }
                                         )
                                     }
-                                    item { SectionLabel("高级") }
+                                    item { SectionLabel(stringResource(R.string.section_advanced)) }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("连接超时") },
-                                            supportingContent = { Text("${settings.sshTimeoutSec} 秒 · 超时未连上则放弃") },
+                                            headlineContent = { Text(stringResource(R.string.settings_ssh_timeout)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_ssh_timeout_value, settings.sshTimeoutSec)) },
                                             leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
                                             modifier = Modifier.clickable { showSshTimeoutDialog = true }
                                         )
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("KeepAlive 心跳") },
-                                            supportingContent = { Text(if (settings.sshKeepAliveSec == 0) "关闭" else "${settings.sshKeepAliveSec} 秒 · 防止空闲断连") },
+                                            headlineContent = { Text(stringResource(R.string.settings_ssh_keepalive)) },
+                                            supportingContent = { Text(if (settings.sshKeepAliveSec == 0) stringResource(R.string.action_off) else stringResource(R.string.settings_ssh_keepalive_value, settings.sshKeepAliveSec)) },
                                             leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
                                             modifier = Modifier.clickable { showSshKeepAliveDialog = true }
                                         )
@@ -469,10 +481,10 @@ fun SettingsScreen(
                                             modifier = Modifier.clickable { showQualityDialog = true }
                                         )
                                     }
-                                    item { SectionLabel("高级") }
+                                    item { SectionLabel(stringResource(R.string.section_advanced)) }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("输入模式") },
+                                            headlineContent = { Text(stringResource(R.string.settings_input_mode)) },
                                             supportingContent = { Text(vncInputModeLabel(settings.vncInputMode)) },
                                             leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
                                             modifier = Modifier.clickable { showVncInputModeDialog = true }
@@ -480,7 +492,7 @@ fun SettingsScreen(
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("指针速度") },
+                                            headlineContent = { Text(stringResource(R.string.settings_pointer_speed)) },
                                             supportingContent = { Text("${settings.vncPointerSpeed}%") },
                                             leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
                                             modifier = Modifier.clickable { showVncPointerSpeedDialog = true }
@@ -488,8 +500,8 @@ fun SettingsScreen(
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("始终显示本地光标") },
-                                            supportingContent = { Text("默认仅在弹出触摸板时显示；开启后所有模式都显示指针") },
+                                            headlineContent = { Text(stringResource(R.string.settings_always_cursor)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_always_cursor_desc)) },
                                             leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
                                             trailingContent = {
                                                 Switch(
@@ -502,8 +514,8 @@ fun SettingsScreen(
                                     if (settings.developerMode) {
                                         item {
                                             ListItem(
-                                                headlineContent = { Text("VNC 日志显示") },
-                                                supportingContent = { Text("在会话画面上显示连接与输入日志浮层") },
+                                                headlineContent = { Text(stringResource(R.string.settings_vnc_log)) },
+                                                supportingContent = { Text(stringResource(R.string.settings_log_overlay_desc)) },
                                                 leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
                                                 trailingContent = {
                                                     Switch(
@@ -527,10 +539,10 @@ fun SettingsScreen(
                                             modifier = Modifier.clickable { showViewScaleDialog = true }
                                         )
                                     }
-                                    item { SectionLabel("高级") }
+                                    item { SectionLabel(stringResource(R.string.section_advanced)) }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("输入模式") },
+                                            headlineContent = { Text(stringResource(R.string.settings_input_mode)) },
                                             supportingContent = { Text(rdpInputModeLabel(settings.rdpInputMode)) },
                                             leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
                                             modifier = Modifier.clickable { showRdpInputModeDialog = true }
@@ -538,7 +550,7 @@ fun SettingsScreen(
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("指针速度") },
+                                            headlineContent = { Text(stringResource(R.string.settings_pointer_speed)) },
                                             supportingContent = { Text("${settings.rdpPointerSpeed}%") },
                                             leadingContent = { Icon(Icons.Default.Mouse, contentDescription = null) },
                                             modifier = Modifier.clickable { showRdpPointerSpeedDialog = true }
@@ -547,8 +559,8 @@ fun SettingsScreen(
                                     if (settings.developerMode) {
                                         item {
                                             ListItem(
-                                                headlineContent = { Text("RDP 日志显示") },
-                                                supportingContent = { Text("在会话画面上显示连接与输入日志浮层") },
+                                                headlineContent = { Text(stringResource(R.string.settings_rdp_log)) },
+                                                supportingContent = { Text(stringResource(R.string.settings_log_overlay_desc)) },
                                                 leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
                                                 trailingContent = {
                                                     Switch(
@@ -567,16 +579,16 @@ fun SettingsScreen(
                                     item {
                                         val keyConfig = GameKeyPresets.parse(settings.gameKeyConfigJson)
                                         ListItem(
-                                            headlineContent = { Text("自定义游戏键位") },
-                                            supportingContent = { Text("${GameKeyPresets.label(keyConfig.presetId)} · 可自定义与预览") },
+                                            headlineContent = { Text(stringResource(R.string.settings_game_keys)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_game_keys_desc, GameKeyPresets.label(keyConfig.presetId))) },
                                             leadingContent = { Icon(Icons.Default.SportsEsports, contentDescription = null) },
                                             modifier = Modifier.clickable { showGameKeysDialog = true }
                                         )
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("串流显示键位") },
-                                            supportingContent = { Text("在悬浮球中可随时显示或隐藏") },
+                                            headlineContent = { Text(stringResource(R.string.settings_stream_keys)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_stream_keys_desc)) },
                                             leadingContent = { Icon(Icons.Default.SportsEsports, contentDescription = null) },
                                             trailingContent = {
                                                 Switch(
@@ -588,8 +600,8 @@ fun SettingsScreen(
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("串流悬浮球") },
-                                            supportingContent = { Text("收起功能键，提供键位显隐与断开串流") },
+                                            headlineContent = { Text(stringResource(R.string.settings_stream_fab)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_stream_fab_desc)) },
                                             leadingContent = { Icon(Icons.Default.Settings, contentDescription = null) },
                                             trailingContent = {
                                                 Switch(
@@ -599,10 +611,10 @@ fun SettingsScreen(
                                             }
                                         )
                                     }
-                                    item { SectionLabel("高级") }
+                                    item { SectionLabel(stringResource(R.string.section_advanced)) }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("默认画质") },
+                                            headlineContent = { Text(stringResource(R.string.settings_stream_quality)) },
                                             supportingContent = { Text(streamQualityLabel(settings.streamQuality)) },
                                             leadingContent = { Icon(Icons.Default.Image, contentDescription = null) },
                                             modifier = Modifier.clickable { showStreamQualityDialog = true }
@@ -610,16 +622,16 @@ fun SettingsScreen(
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("帧率上限") },
-                                            supportingContent = { Text(if (settings.streamFps == 0) "跟随画质档位" else "${settings.streamFps} FPS · 不超过画质档位") },
+                                            headlineContent = { Text(stringResource(R.string.settings_stream_fps_cap)) },
+                                            supportingContent = { Text(if (settings.streamFps == 0) stringResource(R.string.follow_quality) else stringResource(R.string.settings_stream_fps_value, settings.streamFps)) },
                                             leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
                                             modifier = Modifier.clickable { showStreamFpsDialog = true }
                                         )
                                     }
                                     item {
                                         ListItem(
-                                            headlineContent = { Text("码率上限") },
-                                            supportingContent = { Text(if (settings.streamBitrateKbps == 0) "跟随画质档位" else "${settings.streamBitrateKbps} Kbps · 不超过画质档位") },
+                                            headlineContent = { Text(stringResource(R.string.settings_stream_bitrate_cap)) },
+                                            supportingContent = { Text(if (settings.streamBitrateKbps == 0) stringResource(R.string.follow_quality) else stringResource(R.string.settings_stream_bitrate_value, settings.streamBitrateKbps)) },
                                             leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
                                             modifier = Modifier.clickable { showStreamBitrateDialog = true }
                                         )
@@ -627,8 +639,8 @@ fun SettingsScreen(
                                     if (settings.developerMode) {
                                         item {
                                             ListItem(
-                                                headlineContent = { Text("串流日志显示") },
-                                                supportingContent = { Text("在串流画面上显示连接与键位日志浮层") },
+                                                headlineContent = { Text(stringResource(R.string.settings_stream_log)) },
+                                                supportingContent = { Text(stringResource(R.string.settings_stream_log_desc)) },
                                                 leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
                                                 trailingContent = {
                                                     Switch(
@@ -656,8 +668,8 @@ fun SettingsScreen(
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         item {
                             ListItem(
-                                headlineContent = { Text("开发者模式") },
-                                supportingContent = { Text("开启后显示日志入口与高级诊断选项") },
+                                headlineContent = { Text(stringResource(R.string.settings_developer)) },
+                                supportingContent = { Text(stringResource(R.string.settings_developer_desc)) },
                                 leadingContent = { Icon(Icons.Default.Build, contentDescription = null) },
                                 trailingContent = {
                                     Switch(
@@ -703,8 +715,8 @@ fun SettingsScreen(
                         } else {
                             item {
                                 ListItem(
-                                    headlineContent = { Text("日志入口已隐藏") },
-                                    supportingContent = { Text("开启开发者模式后可查看、导出与清空日志") },
+                                    headlineContent = { Text(stringResource(R.string.settings_logs_hidden)) },
+                                    supportingContent = { Text(stringResource(R.string.settings_logs_hidden_desc)) },
                                     leadingContent = { Icon(Icons.Default.Article, contentDescription = null) }
                                 )
                             }
@@ -714,7 +726,9 @@ fun SettingsScreen(
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.settings_about_title, BuildConfig.VERSION_NAME)) },
                                 supportingContent = { Text(stringResource(R.string.settings_about_desc)) },
-                                leadingContent = { Icon(Icons.Default.Info, contentDescription = null) }
+                                leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
+                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                                modifier = Modifier.clickable { showAboutDialog = true }
                             )
                         }
                         item {
@@ -791,16 +805,35 @@ fun SettingsScreen(
 
     if (showStyleDialog) {
         SingleChoiceDialog(
-            title = "界面风格",
+            title = stringResource(R.string.settings_theme_style),
             options = listOf(
-                com.remoteby.app.ui.theme.ThemeStyles.MD3 to "Material 3 · 标准圆角与自动取色",
-                com.remoteby.app.ui.theme.ThemeStyles.FLUID to "流畅 · 高对比紧凑，界面更利落",
-                com.remoteby.app.ui.theme.ThemeStyles.CLASSIC to "经典安卓 · 低版本(Holo)风格"
+                com.remoteby.app.ui.theme.ThemeStyles.MD3 to stringResource(R.string.theme_md3_full),
+                com.remoteby.app.ui.theme.ThemeStyles.FLUID to stringResource(R.string.theme_fluid_full),
+                com.remoteby.app.ui.theme.ThemeStyles.CLASSIC to stringResource(R.string.theme_classic_full)
             ),
             selected = settings.themeStyle,
             onSelect = { scope.launch { repository.setThemeStyle(it) } },
             onDismiss = { showStyleDialog = false },
-            footer = "切换后立即生效；经典与流畅主题使用固定配色，不随动态取色变化"
+            footer = stringResource(R.string.theme_footer)
+        )
+    }
+
+    if (showAboutDialog) {
+        AboutDialog(
+            version = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            onDismiss = { showAboutDialog = false }
+        )
+    }
+
+    if (showUiModeDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.settings_ui_mode),
+            options = com.remoteby.app.ui.components.Responsive.modes.map { it to uiModeLabel(it) },
+            selected = settings.uiMode,
+            onSelect = { scope.launch { repository.setUiMode(it) } },
+            onDismiss = { showUiModeDialog = false },
+            footer = stringResource(R.string.settings_ui_mode_footer)
         )
     }
 
@@ -871,8 +904,8 @@ fun SettingsScreen(
 
     if (showSplitRatioDialog) {
         SliderDialog(
-            title = "分屏比例",
-            hint = "左侧/上侧窗格占主轴的比例，也可以在会话页拖动分隔条",
+            title = stringResource(R.string.settings_split_ratio),
+            hint = stringResource(R.string.settings_split_ratio_hint),
             value = settings.sshSplitRatio,
             valueRange = 0.2f..0.8f,
             valueLabel = { "${(it * 100).toInt()}%" },
@@ -883,8 +916,8 @@ fun SettingsScreen(
 
     if (showSshTimeoutDialog) {
         SingleChoiceDialog(
-            title = "连接超时",
-            options = listOf(10, 15, 30, 60).map { it to "$it 秒" },
+            title = stringResource(R.string.settings_ssh_timeout),
+            options = listOf(10, 15, 30, 60).map { it to stringResource(R.string.seconds, it) },
             selected = settings.sshTimeoutSec,
             onSelect = { scope.launch { repository.setSshTimeout(it) } },
             onDismiss = { showSshTimeoutDialog = false }
@@ -893,22 +926,22 @@ fun SettingsScreen(
 
     if (showSshKeepAliveDialog) {
         SingleChoiceDialog(
-            title = "KeepAlive 心跳",
-            options = listOf(0, 15, 30, 60, 120).map { it to if (it == 0) "关闭" else "$it 秒" },
+            title = stringResource(R.string.settings_ssh_keepalive),
+            options = listOf(0, 15, 30, 60, 120).map { it to if (it == 0) stringResource(R.string.action_off) else stringResource(R.string.seconds, it) },
             selected = settings.sshKeepAliveSec,
             onSelect = { scope.launch { repository.setSshKeepAlive(it) } },
             onDismiss = { showSshKeepAliveDialog = false },
-            footer = "定期发送心跳包，避免长时间空闲被路由器/NAT 断连"
+            footer = stringResource(R.string.ssh_keepalive_footer)
         )
     }
 
     if (showVncInputModeDialog) {
         SingleChoiceDialog(
-            title = "VNC 输入模式",
+            title = stringResource(R.string.settings_vnc_input_mode),
             options = listOf(
-                "mouse" to "鼠标（点哪按哪）",
-                "touchpad" to "画板滑动（画面即触摸板）",
-                "click" to "点击（只查看，指针由触摸板控制）"
+                "mouse" to stringResource(R.string.vnc_mode_mouse),
+                "touchpad" to stringResource(R.string.vnc_mode_touchpad),
+                "click" to stringResource(R.string.vnc_mode_click_viewonly)
             ),
             selected = settings.vncInputMode,
             onSelect = { scope.launch { repository.setVncInputMode(it) } },
@@ -918,8 +951,8 @@ fun SettingsScreen(
 
     if (showVncPointerSpeedDialog) {
         SliderDialog(
-            title = "VNC 指针速度",
-            hint = "画板滑动与触摸板的相对指针灵敏度",
+            title = stringResource(R.string.settings_vnc_pointer_speed),
+            hint = stringResource(R.string.vnc_pointer_speed_hint),
             value = settings.vncPointerSpeed.toFloat(),
             valueRange = 25f..250f,
             valueLabel = { "${it.toInt()}%" },
@@ -930,10 +963,10 @@ fun SettingsScreen(
 
     if (showRdpInputModeDialog) {
         SingleChoiceDialog(
-            title = "RDP 输入模式",
+            title = stringResource(R.string.settings_rdp_input_mode),
             options = listOf(
-                "absolute" to "点按（点哪按哪）",
-                "relative" to "画板滑动（画面即触摸板）"
+                "absolute" to stringResource(R.string.rdp_mode_absolute),
+                "relative" to stringResource(R.string.rdp_mode_relative)
             ),
             selected = settings.rdpInputMode,
             onSelect = { scope.launch { repository.setRdpInputMode(it) } },
@@ -943,8 +976,8 @@ fun SettingsScreen(
 
     if (showRdpPointerSpeedDialog) {
         SliderDialog(
-            title = "RDP 指针速度",
-            hint = "画板滑动模式的相对指针灵敏度",
+            title = stringResource(R.string.settings_rdp_pointer_speed),
+            hint = stringResource(R.string.rdp_pointer_speed_hint),
             value = settings.rdpPointerSpeed.toFloat(),
             valueRange = 25f..250f,
             valueLabel = { "${it.toInt()}%" },
@@ -955,11 +988,11 @@ fun SettingsScreen(
 
     if (showStreamQualityDialog) {
         SingleChoiceDialog(
-            title = "串流默认画质",
+            title = stringResource(R.string.settings_stream_quality_title),
             options = listOf(
-                0 to "低（720P/30）",
-                1 to "中（1080P/60）",
-                2 to "高（1080P/60 高码率）"
+                0 to stringResource(R.string.stream_q_low),
+                1 to stringResource(R.string.stream_q_medium),
+                2 to stringResource(R.string.stream_q_high)
             ),
             selected = settings.streamQuality,
             onSelect = { scope.launch { repository.setStreamQuality(it) } },
@@ -969,27 +1002,27 @@ fun SettingsScreen(
 
     if (showStreamFpsDialog) {
         SingleChoiceDialog(
-            title = "串流帧率上限",
+            title = stringResource(R.string.settings_stream_fps_title),
             options = listOf(0, 30, 60, 90, 120).map { fps ->
-                fps to if (fps == 0) "跟随画质档位" else "$fps FPS"
+                fps to if (fps == 0) stringResource(R.string.follow_quality) else stringResource(R.string.fps_value, fps)
             },
             selected = settings.streamFps,
             onSelect = { scope.launch { repository.setStreamFps(it) } },
             onDismiss = { showStreamFpsDialog = false },
-            footer = "只在低于所选画质档位时生效；降低帧率可显著减少发热、提升流畅度"
+            footer = stringResource(R.string.stream_fps_footer)
         )
     }
 
     if (showStreamBitrateDialog) {
         SingleChoiceDialog(
-            title = "串流码率上限",
+            title = stringResource(R.string.settings_stream_bitrate_title),
             options = listOf(0, 2000, 4000, 8000, 15000, 30000).map { kbps ->
-                kbps to if (kbps == 0) "跟随画质档位" else "$kbps Kbps"
+                kbps to if (kbps == 0) stringResource(R.string.follow_quality) else stringResource(R.string.kbps_value, kbps)
             },
             selected = settings.streamBitrateKbps,
             onSelect = { scope.launch { repository.setStreamBitrate(it) } },
             onDismiss = { showStreamBitrateDialog = false },
-            footer = "只在低于所选画质档位时生效；网络较差时降低码率可减少卡顿"
+            footer = stringResource(R.string.stream_bitrate_footer)
         )
     }
 
@@ -1314,9 +1347,9 @@ private fun darkModeLabel(value: Boolean?): String = when (value) {
 
 @Composable
 private fun themeStyleLabel(style: String): String = when (style) {
-    com.remoteby.app.ui.theme.ThemeStyles.FLUID -> "流畅 · 高对比紧凑"
-    com.remoteby.app.ui.theme.ThemeStyles.CLASSIC -> "经典安卓 · 低版本风格"
-    else -> "Material 3 · 标准"
+    com.remoteby.app.ui.theme.ThemeStyles.FLUID -> stringResource(R.string.theme_fluid_short)
+    com.remoteby.app.ui.theme.ThemeStyles.CLASSIC -> stringResource(R.string.theme_classic_short)
+    else -> stringResource(R.string.theme_md3_short)
 }
 
 @Composable
@@ -1331,20 +1364,20 @@ private fun sshSplitModeLabel(mode: String): String = when (mode) {
 }
 
 private fun vncInputModeLabel(mode: String): String = when (mode) {
-    "touchpad" -> "画板滑动（画面即触摸板）"
-    "click" -> "点击（指针由触摸板控制）"
-    else -> "鼠标（点哪按哪）"
+    "touchpad" -> L10n.pick("画板滑动（画面即触摸板）", "Swipe canvas (screen as touchpad)")
+    "click" -> L10n.pick("点击（指针由触摸板控制）", "Tap (pointer controlled by touchpad)")
+    else -> L10n.pick("鼠标（点哪按哪）", "Mouse (tap to click)")
 }
 
 private fun rdpInputModeLabel(mode: String): String = when (mode) {
-    "relative" -> "画板滑动（画面即触摸板）"
-    else -> "点按（点哪按哪）"
+    "relative" -> L10n.pick("画板滑动（画面即触摸板）", "Swipe canvas (screen as touchpad)")
+    else -> L10n.pick("点按（点哪按哪）", "Tap (tap to click)")
 }
 
 private fun streamQualityLabel(value: Int): String = when (value) {
-    0 -> "低（720P/30）"
-    2 -> "高（1080P/60 高码率）"
-    else -> "中（1080P/60）"
+    0 -> L10n.pick("低（720P/30）", "Low (720P/30)")
+    2 -> L10n.pick("高（1080P/60 高码率）", "High (1080P/60 high bitrate)")
+    else -> L10n.pick("中（1080P/60）", "Medium (1080P/60)")
 }
 
 @Composable
@@ -1399,7 +1432,64 @@ private fun manualThemeLabel(id: String): String = when (id) {
     else -> stringResource(R.string.theme_purple)
 }
 
+@Composable
+private fun uiModeLabel(mode: String): String = when (mode) {
+    com.remoteby.app.ui.components.Responsive.MODE_PHONE -> stringResource(R.string.settings_ui_mode_phone)
+    com.remoteby.app.ui.components.Responsive.MODE_TABLET -> stringResource(R.string.settings_ui_mode_tablet)
+    else -> stringResource(R.string.settings_ui_mode_auto)
+}
+
 private fun updateSourceLabel(id: String): String = when (id) {
     "gitee" -> "Gitee"
     else -> "GitHub"
+}
+
+/** 关于弹窗：点击「关于」条目后展示当前版本的软件详细说明（内容随版本更新）。 */
+@Composable
+private fun AboutDialog(
+    version: String,
+    versionCode: Int,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.about_dialog_title)) },
+        text = {
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                item {
+                    Text(
+                        stringResource(R.string.about_dialog_version, version, versionCode),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.about_dialog_intro), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(10.dp))
+                }
+                item { AboutSection(stringResource(R.string.about_dialog_section_vnc), stringResource(R.string.about_dialog_vnc)) }
+                item { AboutSection(stringResource(R.string.about_dialog_section_rdp), stringResource(R.string.about_dialog_rdp)) }
+                item { AboutSection(stringResource(R.string.about_dialog_section_ssh), stringResource(R.string.about_dialog_ssh)) }
+                item { AboutSection(stringResource(R.string.about_dialog_section_stream), stringResource(R.string.about_dialog_stream)) }
+                item { AboutSection(stringResource(R.string.about_dialog_section_features), stringResource(R.string.about_dialog_features)) }
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.about_dialog_license), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.about_dialog_ai), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        }
+    )
+}
+
+@Composable
+private fun AboutSection(title: String, body: String) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(2.dp))
+        Text(body, style = MaterialTheme.typography.bodySmall)
+    }
 }

@@ -313,8 +313,8 @@ fun RdpScreen(
                 // 输入模式切换与弹出键盘按钮同栏（与 VNC 对齐）
                 Text(stringResource(R.string.remote_input_label), style = MaterialTheme.typography.labelSmall)
                 listOf(
-                    "absolute" to "点按",
-                    "relative" to "画板滑动"
+                    "absolute" to stringResource(R.string.mode_tap_short),
+                    "relative" to stringResource(R.string.mode_swipe_short)
                 ).forEach { (id, label) ->
                     androidx.compose.material3.FilterChip(
                         selected = inputMode == id,

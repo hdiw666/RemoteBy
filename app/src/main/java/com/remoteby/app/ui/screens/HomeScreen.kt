@@ -92,6 +92,7 @@ fun HomeScreen(
     onSettings: () -> Unit
 ) {
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by repository.settings.collectAsStateWithLifecycle(initialValue = com.remoteby.app.data.AppSettings())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -114,7 +115,7 @@ fun HomeScreen(
     val rdpList = connections.filter { it.type == ConnectionType.RDP }
     val streamList = connections.filter { it.type == ConnectionType.STREAM }
 
-    val wide = Responsive.isWideScreen()
+    val wide = Responsive.isWideScreen(settings.uiMode)
     Row(modifier = Modifier.fillMaxSize()) {
         // 平板 / 大屏横屏：底部导航改为左侧常驻 rail，横向空间留给连接卡片
         if (wide) {

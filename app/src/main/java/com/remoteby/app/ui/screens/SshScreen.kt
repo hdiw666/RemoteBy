@@ -756,8 +756,8 @@ private fun TermuxKeyBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 画面比例 / 字号：取代双指捏合手势，点击后弹窗调整并持久化
-        TermuxKey("比例", active = false) { showWidthDialog = true }
-        TermuxKey("字号", active = false) { showScaleDialog = true }
+        TermuxKey(stringResource(R.string.ssh_key_ratio), active = false) { showWidthDialog = true }
+        TermuxKey(stringResource(R.string.ssh_key_font), active = false) { showScaleDialog = true }
         TermuxKey("Esc", active = false) { vm.sendKey("\u001b") }
         TermuxKey("Ctrl", active = ctrlActive) { vm.toggleCtrl() }
         TermuxKey("Alt", active = altActive) { vm.toggleAlt() }
@@ -774,7 +774,7 @@ private fun TermuxKeyBar(
     }
     if (showWidthDialog) {
         AdjustDialog(
-            title = "画面比例",
+            title = stringResource(R.string.ssh_dlg_ratio),
             value = settings.terminalWidth,
             range = 50f..100f,
             onDismiss = { showWidthDialog = false },
@@ -786,7 +786,7 @@ private fun TermuxKeyBar(
     }
     if (showScaleDialog) {
         AdjustDialog(
-            title = "字号",
+            title = stringResource(R.string.ssh_dlg_font),
             value = settings.terminalScale,
             range = 50f..200f,
             onDismiss = { showScaleDialog = false },
@@ -827,7 +827,7 @@ private fun AdjustDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(current.roundToInt()) }) { Text("确定") }
+            TextButton(onClick = { onConfirm(current.roundToInt()) }) { Text(stringResource(R.string.action_confirm)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }

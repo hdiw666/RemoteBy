@@ -50,7 +50,7 @@ object AppLogger {
         if (appCtx != null) return
         appCtx = ctx.applicationContext
         refreshFile()
-        i(TAG, "==== 会话启动 ==== version=1.5.0fix1 ====")
+        i(TAG, "==== 会话启动 ==== version=1.5.1 ====")
         pruneOldLogs()
     }
 
@@ -125,7 +125,7 @@ object AppLogger {
         val uri = exportUri(ctx) ?: return null
         return Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "RemoteBy 日志 ${currentDay}")
+            putExtra(Intent.EXTRA_SUBJECT, L10n.pick("RemoteBy 日志 ${currentDay}", "RemoteBy log ${currentDay}"))
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

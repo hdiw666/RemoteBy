@@ -249,7 +249,7 @@ fun MiniTouchpad(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "≡  按住拖动",
+                text = stringResource(R.string.tp_drag_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
@@ -288,7 +288,7 @@ fun MiniTouchpad(
             ) {
                 androidx.compose.material3.Icon(
                     Icons.Default.Check,
-                    contentDescription = "鼠标左键",
+                    contentDescription = stringResource(R.string.tp_left_click),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -298,7 +298,7 @@ fun MiniTouchpad(
             ) {
                 androidx.compose.material3.Icon(
                     Icons.Default.Menu,
-                    contentDescription = "鼠标右键",
+                    contentDescription = stringResource(R.string.tp_right_click),
                     modifier = Modifier.size(22.dp)
                 )
             }

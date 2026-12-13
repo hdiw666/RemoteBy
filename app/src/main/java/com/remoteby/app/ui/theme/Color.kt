@@ -140,7 +140,12 @@ object ThemeStyles {
         else -> md3Shapes
     }
 
-    /** 经典安卓(Holo)风格的固定配色，不参与动态取色。 */
+    /**
+     * 经典安卓(Holo)风格的固定配色，不参与动态取色。
+     * 注意：必须把 surfaceContainer 系列与 secondary/tertiaryContainer 一并显式定义。
+     * 否则 M3 组件（NavigationRail 左栏、FilledTonalButton 发现/搜索按钮等）会回退到
+     * 基于默认 primary 派生的容器色（紫系），与本主题主色不符，出现"部分 UI 没跟上主题"。
+     */
     fun classicScheme(dark: Boolean): ColorScheme = if (dark) darkColorScheme(
         primary = Color(0xFF33B5E5),
         onPrimary = Color.Black,
@@ -148,14 +153,34 @@ object ThemeStyles {
         onPrimaryContainer = Color(0xFFB3E5FC),
         secondary = Color(0xFF9CCC65),
         onSecondary = Color.Black,
+        secondaryContainer = Color(0xFF33691E),
+        onSecondaryContainer = Color(0xFFDCEDC8),
         tertiary = Color(0xFFFFBB33),
+        onTertiary = Color.Black,
+        tertiaryContainer = Color(0xFF7A5C00),
+        onTertiaryContainer = Color(0xFFFFE082),
+        error = Color(0xFFFF8A80),
+        onError = Color(0xFF370B0B),
+        errorContainer = Color(0xFF8B0000),
+        onErrorContainer = Color(0xFFFFD4D4),
         background = Color(0xFF1A1A1A),
         onBackground = Color(0xFFE0E0E0),
         surface = Color(0xFF242424),
         onSurface = Color(0xFFE0E0E0),
         surfaceVariant = Color(0xFF303030),
         onSurfaceVariant = Color(0xFFBDBDBD),
-        outline = Color(0xFF616161)
+        surfaceTint = Color(0xFF33B5E5),
+        surfaceContainerLowest = Color(0xFF121212),
+        surfaceContainerLow = Color(0xFF1E1E1E),
+        surfaceContainer = Color(0xFF242424),
+        surfaceContainerHigh = Color(0xFF2C2C2C),
+        surfaceContainerHighest = Color(0xFF353535),
+        inverseSurface = Color(0xFFE0E0E0),
+        inverseOnSurface = Color(0xFF303030),
+        inversePrimary = Color(0xFF005780),
+        outline = Color(0xFF616161),
+        outlineVariant = Color(0xFF424242),
+        scrim = Color.Black
     ) else lightColorScheme(
         primary = Color(0xFF0099CC),
         onPrimary = Color.White,
@@ -163,17 +188,37 @@ object ThemeStyles {
         onPrimaryContainer = Color(0xFF003C57),
         secondary = Color(0xFF689F38),
         onSecondary = Color.White,
+        secondaryContainer = Color(0xFFDCEDC8),
+        onSecondaryContainer = Color(0xFF1B5E20),
         tertiary = Color(0xFFFF8800),
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFFFE0B2),
+        onTertiaryContainer = Color(0xFF7A4F01),
+        error = Color(0xFFB3261E),
+        onError = Color.White,
+        errorContainer = Color(0xFFFFDAD4),
+        onErrorContainer = Color(0xFF410E0B),
         background = Color(0xFFF5F5F5),
         onBackground = Color(0xFF212121),
         surface = Color(0xFFFFFFFF),
         onSurface = Color(0xFF212121),
         surfaceVariant = Color(0xFFECEFF1),
         onSurfaceVariant = Color(0xFF546E7A),
-        outline = Color(0xFF90A4AE)
+        surfaceTint = Color(0xFF0099CC),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFF7F7F7),
+        surfaceContainer = Color(0xFFF0F0F0),
+        surfaceContainerHigh = Color(0xFFE8E8E8),
+        surfaceContainerHighest = Color(0xFFE0E0E0),
+        inverseSurface = Color(0xFF303030),
+        inverseOnSurface = Color(0xFFF5F5F5),
+        inversePrimary = Color(0xFFB3E5FC),
+        outline = Color(0xFF90A4AE),
+        outlineVariant = Color(0xFFCFD8DC),
+        scrim = Color.Black
     )
 
-    /** 流畅主题：高对比冷色调，层次更扁平。 */
+    /** 流畅主题：高对比冷色调，层次更扁平。容器色槽同样必须显式定义，理由见 classicScheme。 */
     fun fluidScheme(dark: Boolean): ColorScheme = if (dark) darkColorScheme(
         primary = Color(0xFF4DD0E1),
         onPrimary = Color.Black,
@@ -181,14 +226,34 @@ object ThemeStyles {
         onPrimaryContainer = Color.White,
         secondary = Color(0xFF81C784),
         onSecondary = Color.Black,
+        secondaryContainer = Color(0xFF1B5E20),
+        onSecondaryContainer = Color(0xFFB9F6CA),
         tertiary = Color(0xFFFFB74D),
+        onTertiary = Color.Black,
+        tertiaryContainer = Color(0xFF7A4F01),
+        onTertiaryContainer = Color(0xFFFFE082),
+        error = Color(0xFFFF8A80),
+        onError = Color(0xFF370B0B),
+        errorContainer = Color(0xFF8B0000),
+        onErrorContainer = Color(0xFFFFD4D4),
         background = Color(0xFF0F1419),
         onBackground = Color(0xFFF5F7FA),
         surface = Color(0xFF161C22),
         onSurface = Color(0xFFF5F7FA),
         surfaceVariant = Color(0xFF212A33),
         onSurfaceVariant = Color(0xFFB0BEC5),
-        outline = Color(0xFF546E7A)
+        surfaceTint = Color(0xFF4DD0E1),
+        surfaceContainerLowest = Color(0xFF0B0F13),
+        surfaceContainerLow = Color(0xFF12181E),
+        surfaceContainer = Color(0xFF1A222A),
+        surfaceContainerHigh = Color(0xFF212B34),
+        surfaceContainerHighest = Color(0xFF29343E),
+        inverseSurface = Color(0xFFE0E6EB),
+        inverseOnSurface = Color(0xFF1A222A),
+        inversePrimary = Color(0xFF00838F),
+        outline = Color(0xFF546E7A),
+        outlineVariant = Color(0xFF37474F),
+        scrim = Color.Black
     ) else lightColorScheme(
         primary = Color(0xFF00838F),
         onPrimary = Color.White,
@@ -196,13 +261,33 @@ object ThemeStyles {
         onPrimaryContainer = Color(0xFF00363D),
         secondary = Color(0xFF2E7D32),
         onSecondary = Color.White,
+        secondaryContainer = Color(0xFFC8E6C9),
+        onSecondaryContainer = Color(0xFF1B5E20),
         tertiary = Color(0xFFE65100),
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFFFE0B2),
+        onTertiaryContainer = Color(0xFF7A4F01),
+        error = Color(0xFFB3261E),
+        onError = Color.White,
+        errorContainer = Color(0xFFFFDAD4),
+        onErrorContainer = Color(0xFF410E0B),
         background = Color(0xFFFFFFFF),
         onBackground = Color(0xFF102027),
         surface = Color(0xFFF7FAFC),
         onSurface = Color(0xFF102027),
         surfaceVariant = Color(0xFFECEFF1),
         onSurfaceVariant = Color(0xFF37474F),
-        outline = Color(0xFF78909C)
+        surfaceTint = Color(0xFF00838F),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFF5F8FA),
+        surfaceContainer = Color(0xFFEFF3F6),
+        surfaceContainerHigh = Color(0xFFE8EDF1),
+        surfaceContainerHighest = Color(0xFFE1E7EC),
+        inverseSurface = Color(0xFF263238),
+        inverseOnSurface = Color(0xFFF7FAFC),
+        inversePrimary = Color(0xFFB2EBF2),
+        outline = Color(0xFF78909C),
+        outlineVariant = Color(0xFFCFD8DC),
+        scrim = Color.Black
     )
 }

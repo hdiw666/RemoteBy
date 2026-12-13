@@ -24,6 +24,7 @@ private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore
 data class AppSettings(
     val darkMode: Boolean? = null,   // null = 跟随系统
     val themeStyle: String = "md3",  // 界面风格：md3=默认 / fluid=流畅(小圆角高对比) / classic=经典安卓(低版本风格)
+    val uiMode: String = "auto",      // 布局模式：auto=按屏宽自动 / phone=强制手机单栏 / tablet=强制平板侧栏多列
     val dynamicColor: Boolean = true,
     val manualTheme: String = "purple",    // 手动取色：purple/blue/teal/green/orange/pink/red/indigo
     val terminalFont: String = "meslo_nf", // 默认用内置 Meslo Nerd Font：p10k 的 powerline/图标可正常显示，不再是方框
@@ -64,6 +65,7 @@ class ConnectionRepository(private val context: Context) {
     private val lastSshKey = stringPreferencesKey("last_ssh_id")
     private val darkModeKey = booleanPreferencesKey("dark_mode")
     private val themeStyleKey = stringPreferencesKey("theme_style")
+    private val uiModeKey = stringPreferencesKey("ui_mode")
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
     private val manualThemeKey = stringPreferencesKey("manual_theme")
     private val terminalFontKey = stringPreferencesKey("terminal_font")
@@ -124,6 +126,7 @@ class ConnectionRepository(private val context: Context) {
         AppSettings(
             darkMode = prefs[darkModeKey],
             themeStyle = prefs[themeStyleKey] ?: "md3",
+            uiMode = prefs[uiModeKey] ?: "auto",
             dynamicColor = prefs[dynamicColorKey] ?: true,
             manualTheme = prefs[manualThemeKey] ?: "purple",
             terminalFont = prefs[terminalFontKey] ?: "meslo_nf",
@@ -191,6 +194,10 @@ class ConnectionRepository(private val context: Context) {
 
     suspend fun setThemeStyle(style: String) {
         context.appDataStore.edit { prefs -> prefs[themeStyleKey] = style }
+    }
+
+    suspend fun setUiMode(mode: String) {
+        context.appDataStore.edit { prefs -> prefs[uiModeKey] = mode }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {

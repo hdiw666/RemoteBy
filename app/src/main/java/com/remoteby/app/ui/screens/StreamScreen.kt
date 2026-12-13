@@ -448,7 +448,7 @@ private fun StreamingView(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (keysVisible) "隐藏键位" else "显示键位")
+                                Text(if (keysVisible) stringResource(R.string.stream_hide_keys) else stringResource(R.string.stream_show_keys))
                             }
                         }
                         TextButton(onClick = onDisconnect) {
@@ -462,7 +462,7 @@ private fun StreamingView(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("收起")
+                                Text(stringResource(R.string.stream_collapse))
                             }
                         }
                     }
@@ -471,7 +471,7 @@ private fun StreamingView(
                         onClick = { ballExpanded = true },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Default.SportsEsports, contentDescription = "串流功能菜单")
+                        Icon(Icons.Default.SportsEsports, contentDescription = stringResource(R.string.stream_menu))
                     }
                 }
             }

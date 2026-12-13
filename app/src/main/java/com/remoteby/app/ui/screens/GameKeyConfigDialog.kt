@@ -46,9 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.remoteby.app.R
+import com.remoteby.app.util.L10n
 import com.remoteby.app.data.GameKeyBinding
 import com.remoteby.app.data.GameKeyConfig
 import com.remoteby.app.data.GameKeyPresets
@@ -82,10 +85,10 @@ fun GameKeyConfigDialog(
     if (panel == "keys" && selected != null) {
         AlertDialog(
             onDismissRequest = { panel = null },
-            title = { Text("选择按键 · ${selected.label}") },
+            title = { Text(stringResource(R.string.gk_select_key_title, selected.label)) },
             text = {
                 LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
-                    items(GameKeyPresets.keyOptions, key = { it.label }) { option ->
+                    items(GameKeyPresets.keyOptions(), key = { it.label }) { option ->
                         val isCurrent = option.keyCode == selected.keyCode &&
                             option.modifier == selected.modifier &&
                             option.mouseButton == selected.mouseButton
@@ -115,7 +118,7 @@ fun GameKeyConfigDialog(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { panel = null }) { Text("完成") } }
+            confirmButton = { TextButton(onClick = { panel = null }) { Text(stringResource(R.string.action_done)) } }
         )
         return
     }
@@ -142,10 +145,10 @@ fun GameKeyConfigDialog(
     // ===== 主编辑界面 =====
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("自定义游戏键位") },
+        title = { Text(stringResource(R.string.settings_game_keys)) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text("键位预设", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.gk_preset), style = MaterialTheme.typography.labelLarge)
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -164,7 +167,7 @@ fun GameKeyConfigDialog(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Text("键位画布 · 拖拽摆放，点击选中", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.gk_canvas_hint), style = MaterialTheme.typography.labelLarge)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -192,7 +195,7 @@ fun GameKeyConfigDialog(
 
                 Spacer(Modifier.height(8.dp))
                 if (selected != null) {
-                    Text("编辑键位 · ${selected.label}", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.gk_edit_key, selected.label), style = MaterialTheme.typography.labelLarge)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -203,10 +206,10 @@ fun GameKeyConfigDialog(
                             onValueChange = { value -> draft = updateBinding(draft, selected.id) { it.copy(label = value) } },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
-                            label = { Text("显示名称") }
+                            label = { Text(stringResource(R.string.gk_display_name)) }
                         )
                         IconButton(onClick = { draft = draft.copy(bindings = draft.bindings.filterNot { it.id == selected.id }); selectedId = null }) {
-                            Icon(Icons.Default.Delete, contentDescription = "删除键位", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.gk_delete_key), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                     Row(
@@ -218,22 +221,22 @@ fun GameKeyConfigDialog(
                             // 摇杆：切换左/右模拟轴，而非按键映射
                             FilterChip(
                                 selected = selected.stickIndex == 0,
-                                onClick = { draft = updateBinding(draft, selected.id) { it.copy(stickIndex = 0, label = "左摇杆") } },
-                                label = { Text("左摇杆 LX/LY") }
+                                onClick = { draft = updateBinding(draft, selected.id) { it.copy(stickIndex = 0, label = L10n.pick("左摇杆", "Left stick")) } },
+                                label = { Text(stringResource(R.string.gk_left_stick_lxly)) }
                             )
                             FilterChip(
                                 selected = selected.stickIndex == 1,
-                                onClick = { draft = updateBinding(draft, selected.id) { it.copy(stickIndex = 1, label = "右摇杆") } },
-                                label = { Text("右摇杆 RX/RY") }
+                                onClick = { draft = updateBinding(draft, selected.id) { it.copy(stickIndex = 1, label = L10n.pick("右摇杆", "Right stick")) } },
+                                label = { Text(stringResource(R.string.gk_right_stick_rxry)) }
                             )
                         } else {
                             Button(onClick = { panel = "keys" }) {
-                                Text("映射：${GameKeyPresets.describe(selected)}")
+                                Text(stringResource(R.string.gk_mapping, GameKeyPresets.describe(selected)))
                             }
                             TextButton(onClick = { panel = "capture" }) {
                                 Icon(Icons.Default.Keyboard, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.size(4.dp))
-                                Text("录制按键")
+                                Text(stringResource(R.string.gk_capture))
                             }
                             FilterChip(
                                 selected = selected.shape == "square",
@@ -242,18 +245,18 @@ fun GameKeyConfigDialog(
                                         it.copy(shape = if (it.shape == "square") "round" else "square")
                                     }
                                 },
-                                label = { Text(if (selected.shape == "square") "方形" else "圆形") }
+                                label = { Text(if (selected.shape == "square") stringResource(R.string.gk_shape_square) else stringResource(R.string.gk_shape_round)) }
                             )
                         }
                     }
-                    Text("大小 ${(selected.size * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.gk_size, (selected.size * 100).roundToInt()), style = MaterialTheme.typography.labelSmall)
                     Slider(
                         value = selected.size,
                         onValueChange = { v -> draft = updateBinding(draft, selected.id) { it.copy(size = v) } },
                         valueRange = 0.6f..1.8f,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("透明度 ${(selected.alpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.gk_alpha, (selected.alpha * 100).roundToInt()), style = MaterialTheme.typography.labelSmall)
                     Slider(
                         value = selected.alpha,
                         onValueChange = { v -> draft = updateBinding(draft, selected.id) { it.copy(alpha = v) } },
@@ -268,21 +271,21 @@ fun GameKeyConfigDialog(
                 ) {
                     TextButton(onClick = {
                         val id = "k_${UUID.randomUUID().toString().take(8)}"
-                        val b = GameKeyBinding(id = id, label = "新键", x = 0.5f, y = 0.5f)
+                        val b = GameKeyBinding(id = id, label = L10n.pick("新键", "New key"), x = 0.5f, y = 0.5f)
                         // 保持当前预设标签页，新键位追加到末尾（绘制在最上层）并自动选中
                         draft = draft.copy(bindings = draft.bindings + b)
                         selectedId = id
                     }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(4.dp))
-                        Text("添加键位")
+                        Text(stringResource(R.string.gk_add_key))
                     }
                     TextButton(onClick = {
                         val id = "s_${UUID.randomUUID().toString().take(8)}"
                         // 当前在 PC 游戏标签页时，新增摇杆自动用 WASD 键盘模式，与预设一致
                         val wasd = draft.presetId == GameKeyPresets.PC
                         val b = GameKeyBinding(
-                            id = id, label = if (wasd) "左摇杆(WASD)" else "左摇杆",
+                            id = id, label = if (wasd) L10n.pick("左摇杆(WASD)", "Left stick (WASD)") else L10n.pick("左摇杆", "Left stick"),
                             kind = if (wasd) "stick_wasd" else "stick", stickIndex = 0,
                             x = 0.22f, y = 0.62f, size = 1.6f
                         )
@@ -291,7 +294,7 @@ fun GameKeyConfigDialog(
                     }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(4.dp))
-                        Text("添加摇杆")
+                        Text(stringResource(R.string.gk_add_stick))
                     }
                 }
 
@@ -300,7 +303,7 @@ fun GameKeyConfigDialog(
                     onValueChange = { schemeName = it },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("方案名称（留空则用预设名）") },
+                    label = { Text(stringResource(R.string.gk_scheme_name)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
                 )
             }
@@ -312,10 +315,10 @@ fun GameKeyConfigDialog(
                     presetId = if (schemeName.isNotBlank()) GameKeyPresets.CUSTOM else draft.presetId
                 )
                 onSave(finalDraft)
-            }) { Text("保存") }
+            }) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         }
     )
 }
@@ -341,16 +344,16 @@ private fun CaptureKeyDialog(
     var captured by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("录制按键 · $label") },
+        title = { Text(stringResource(R.string.gk_capture_title, label)) },
         text = {
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("请点击下方区域后，在键盘上按下一个按键", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.gk_capture_hint), style = MaterialTheme.typography.bodyMedium)
                 if (captured.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    Text("已捕获：$captured", color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.gk_captured, captured), color = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("（鼠标按键请改用“映射”手动选择）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.gk_capture_mouse_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
                 AndroidView(
                     factory = { ctx ->
@@ -380,6 +383,6 @@ private fun CaptureKeyDialog(
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } }
     )
 }

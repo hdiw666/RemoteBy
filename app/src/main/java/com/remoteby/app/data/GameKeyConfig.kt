@@ -1,5 +1,7 @@
 package com.remoteby.app.data
 
+import com.remoteby.app.util.L10n
+
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -69,12 +71,12 @@ object GameKeyPresets {
     val ids = listOf(XBOX, PS, NS, PC)
 
     fun label(id: String): String = when (id) {
-        XBOX -> "Xbox 手柄"
-        PS -> "PS 手柄"
-        NS -> "NS 手柄"
-        PC -> "PC 游戏"
-        CUSTOM -> "自定义"
-        else -> "自定义"
+        XBOX -> L10n.pick("Xbox 手柄", "Xbox Controller")
+        PS -> L10n.pick("PS 手柄", "PS Controller")
+        NS -> L10n.pick("NS 手柄", "NS Controller")
+        PC -> L10n.pick("PC 游戏", "PC Games")
+        CUSTOM -> L10n.pick("自定义", "Custom")
+        else -> L10n.pick("自定义", "Custom")
     }
 
     const val CUSTOM = "custom"
@@ -95,7 +97,7 @@ object GameKeyPresets {
                 binding("lt", "L2", 44), binding("rt", "R2", 46),
                 binding("up", "↑", 200, 16), binding("down", "↓", 208, 16),
                 binding("left", "←", 203, 16), binding("right", "→", 205, 16),
-                binding("view", "分享", 15), binding("menu", "选项", 28)
+                binding("view", L10n.pick("分享", "Share"), 15), binding("menu", L10n.pick("选项", "Options"), 28)
             ))
 
             NS -> GameKeyConfig(NS, "", listOf(
@@ -109,8 +111,8 @@ object GameKeyPresets {
             ))
 
             PC -> GameKeyConfig(PC, "", listOf(
-                mouse("a", "左键", 1), mouse("b", "右键", 3),
-                mouse("x", "中键", 2), binding("y", "空格", 57),
+                mouse("a", L10n.pick("左键", "Left click"), 1), mouse("b", L10n.pick("右键", "Right click"), 3),
+                mouse("x", L10n.pick("中键", "Middle click"), 2), binding("y", L10n.pick("空格", "Space"), 57),
                 binding("lb", "Q", 16), binding("rb", "E", 18),
                 binding("lt", "Shift", 42), binding("rt", "Ctrl", 29),
                 binding("up", "W", 17), binding("down", "S", 31),
@@ -125,17 +127,17 @@ object GameKeyPresets {
                 binding("lt", "LT", 44), binding("rt", "RT", 46),
                 binding("up", "↑", 200, 16), binding("down", "↓", 208, 16),
                 binding("left", "←", 203, 16), binding("right", "→", 205, 16),
-                binding("view", "视图", 15), binding("menu", "菜单", 28)
+                binding("view", L10n.pick("视图", "View"), 15), binding("menu", L10n.pick("菜单", "Menu"), 28)
             ))
         }
         // 为每个预设补充左右模拟摇杆（参考 moonlight-qt 的手柄布局）。
         // PC 游戏场景没有手柄协议，摇杆改为发送 WASD 按键数据。
         val sticks = if (id == PC) listOf(
-            GameKeyBinding(id = "lstick", label = "左摇杆", kind = "stick_wasd", stickIndex = 0, size = 1.6f),
-            GameKeyBinding(id = "rstick", label = "右摇杆", kind = "stick_wasd", stickIndex = 1, size = 1.6f)
+            GameKeyBinding(id = "lstick", label = L10n.pick("左摇杆", "Left stick"), kind = "stick_wasd", stickIndex = 0, size = 1.6f),
+            GameKeyBinding(id = "rstick", label = L10n.pick("右摇杆", "Right stick"), kind = "stick_wasd", stickIndex = 1, size = 1.6f)
         ) else listOf(
-            GameKeyBinding(id = "lstick", label = "左摇杆", kind = "stick", stickIndex = 0, size = 1.6f),
-            GameKeyBinding(id = "rstick", label = "右摇杆", kind = "stick", stickIndex = 1, size = 1.6f)
+            GameKeyBinding(id = "lstick", label = L10n.pick("左摇杆", "Left stick"), kind = "stick", stickIndex = 0, size = 1.6f),
+            GameKeyBinding(id = "rstick", label = L10n.pick("右摇杆", "Right stick"), kind = "stick", stickIndex = 1, size = 1.6f)
         )
         val withSticks = base.copy(bindings = base.bindings + sticks)
         return withPositions(withSticks)
@@ -160,8 +162,8 @@ object GameKeyPresets {
     )
 
     /** 键位选择器提供的常用按键。 */
-    val keyOptions = listOf(
-        KeyOption("空格 Space", 57), KeyOption("Esc", 1),
+    fun keyOptions(): List<KeyOption> = listOf(
+        KeyOption(L10n.pick("空格 Space", "Space"), 57), KeyOption("Esc", 1),
         KeyOption("Enter", 28), KeyOption("Tab", 15),
         KeyOption("Q", 16), KeyOption("W", 17), KeyOption("E", 18), KeyOption("R", 19),
         KeyOption("A", 30), KeyOption("S", 31), KeyOption("D", 32), KeyOption("F", 33),
@@ -170,8 +172,8 @@ object GameKeyPresets {
         KeyOption("-", 12), KeyOption("=", 13),
         KeyOption("↑", 200, 16), KeyOption("↓", 208, 16),
         KeyOption("←", 203, 16), KeyOption("→", 205, 16),
-        KeyOption("鼠标左键", mouseButton = 1), KeyOption("鼠标中键", mouseButton = 2),
-        KeyOption("鼠标右键", mouseButton = 3)
+        KeyOption(L10n.pick("鼠标左键", "Left mouse button"), mouseButton = 1), KeyOption(L10n.pick("鼠标中键", "Middle mouse button"), mouseButton = 2),
+        KeyOption(L10n.pick("鼠标右键", "Right mouse button"), mouseButton = 3)
     )
 
     /** Android KeyEvent keycode → 键位选项，供“录制按键”把物理键盘按键映射为 Moonlight 键码。 */
@@ -184,7 +186,7 @@ object GameKeyPresets {
     )
 
     fun androidKeyToOption(keyCode: Int): KeyOption? = when (keyCode) {
-        62 -> KeyOption("空格 Space", 57)
+        62 -> KeyOption(L10n.pick("空格 Space", "Space"), 57)
         111 -> KeyOption("Esc", 1)
         66 -> KeyOption("Enter", 28)
         61 -> KeyOption("Tab", 15)
@@ -219,18 +221,18 @@ object GameKeyPresets {
 
     fun describe(binding: GameKeyBinding): String {
         if (binding.isStick) {
-            val side = if (binding.stickIndex == 1) "右摇杆" else "左摇杆"
+            val side = if (binding.stickIndex == 1) L10n.pick("右摇杆", "Right stick") else L10n.pick("左摇杆", "Left stick")
             return if (binding.isWasdStick) "$side(WASD)" else "$side(${if (binding.stickIndex == 1) "RX/RY" else "LX/LY"})"
         }
         binding.mouseButton?.let { button ->
             return when (button) {
-                1.toByte() -> "鼠标左键"
-                2.toByte() -> "鼠标中键"
-                3.toByte() -> "鼠标右键"
-                else -> "鼠标 $button"
+                1.toByte() -> L10n.pick("鼠标左键", "Left mouse button")
+                2.toByte() -> L10n.pick("鼠标中键", "Middle mouse button")
+                3.toByte() -> L10n.pick("鼠标右键", "Right mouse button")
+                else -> L10n.pick("鼠标 $button", "Mouse $button")
             }
         }
-        return keyOptions.firstOrNull { it.keyCode == binding.keyCode && it.modifier == binding.modifier }?.label
-            ?: if (binding.keyCode.toInt() == 0) "未设置" else "按键 ${binding.keyCode}"
+        return keyOptions().firstOrNull { it.keyCode == binding.keyCode && it.modifier == binding.modifier }?.label
+            ?: if (binding.keyCode.toInt() == 0) L10n.pick("未设置", "Unset") else L10n.pick("按键 ${binding.keyCode}", "Key ${binding.keyCode}")
     }
 }

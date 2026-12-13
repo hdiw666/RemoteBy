@@ -35,7 +35,16 @@ jobs:
           git remote add gitee git@gitee.com:hdiw666/RemoteBy.git || \
             git remote set-url gitee git@gitee.com:hdiw666/RemoteBy.git
 
+      # 开发文档（docs/、CODEBUDDY.md）只在 GitHub 维护，不镜像到 Gitee。
+      # 在镜像分支上删除后再 force push，确保 Gitee 仓库不含这些文档。
+      - name: Strip dev docs from Gitee mirror
+        run: |
+          git rm -r --ignore-unmatch docs CODEBUDDY.md
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: exclude dev docs from Gitee mirror" || echo "nothing to commit"
+
       - name: Push code + tags to Gitee
         run: |
-          git push gitee main:master --force
+          git push gitee HEAD:master --force
           git push gitee --tags --force

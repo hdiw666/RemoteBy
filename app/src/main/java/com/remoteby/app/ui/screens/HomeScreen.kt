@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -76,6 +77,7 @@ fun HomeScreen(
     onOpenVnc: (String) -> Unit,
     onOpenSsh: (String) -> Unit,
     onOpenRdp: (String) -> Unit,
+    onOpenStream: (String) -> Unit,
     onSettings: () -> Unit
 ) {
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -84,8 +86,8 @@ fun HomeScreen(
 
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ConnectionProfile?>(null) }
-    // 分类标签：0=全部 1=VNC 2=SSH 3=RDP，滑动切换与 Tab 联动
-    val pagerState = rememberPagerState(pageCount = { 4 })
+    // 分类标签：0=全部 1=VNC 2=SSH 3=RDP 4=串流，滑动切换与 Tab 联动
+    val pagerState = rememberPagerState(pageCount = { 5 })
     val filter = pagerState.currentPage
 
     // 附近 VNC 设备发现（mDNS）
@@ -99,6 +101,7 @@ fun HomeScreen(
     val vncList = connections.filter { it.type == ConnectionType.VNC }
     val sshList = connections.filter { it.type == ConnectionType.SSH }
     val rdpList = connections.filter { it.type == ConnectionType.RDP }
+    val streamList = connections.filter { it.type == ConnectionType.STREAM }
 
     Scaffold(
         topBar = {
@@ -146,7 +149,8 @@ fun HomeScreen(
                 stringResource(R.string.filter_all),
                 stringResource(R.string.filter_vnc),
                 stringResource(R.string.filter_ssh),
-                stringResource(R.string.filter_rdp)
+                stringResource(R.string.filter_rdp),
+                stringResource(R.string.filter_stream)
             )
             TabRow(selectedTabIndex = filter) {
                 tabs.forEachIndexed { index, title ->
@@ -221,6 +225,17 @@ fun HomeScreen(
                         if (rdpList.isEmpty()) item { EmptyHint(stringResource(R.string.rdp_list_empty)) }
                         items(rdpList, key = { it.id }) { profile ->
                             ConnectionCard(profile, { onOpenRdp(profile.id) },
+                                { editing = profile; showEditor = true },
+                                { scope.launch { repository.delete(profile.id) } })
+                        }
+                    }
+
+                    // 串流 (Moonlight/Sunshine)
+                    if (page == 0 || page == 4) {
+                        item { SectionHeader(stringResource(R.string.section_stream), Icons.Default.PlayArrow, androidx.compose.ui.graphics.Color(0xFFEF6C00)) }
+                        if (streamList.isEmpty()) item { EmptyHint(stringResource(R.string.stream_list_empty)) }
+                        items(streamList, key = { it.id }) { profile ->
+                            ConnectionCard(profile, { onOpenStream(profile.id) },
                                 { editing = profile; showEditor = true },
                                 { scope.launch { repository.delete(profile.id) } })
                         }
@@ -351,6 +366,7 @@ private fun ConnectionCard(
     val tint = when (profile.type) {
         ConnectionType.VNC -> VncBlue
         ConnectionType.RDP -> androidx.compose.ui.graphics.Color(0xFF7B1FA2)
+        ConnectionType.STREAM -> androidx.compose.ui.graphics.Color(0xFFEF6C00)
         else -> SshTeal
     }
     ElevatedCard(
@@ -370,6 +386,7 @@ private fun ConnectionCard(
                     when (profile.type) {
                         ConnectionType.VNC -> Icons.Default.Computer
                         ConnectionType.RDP -> Icons.Default.DesktopWindows
+                        ConnectionType.STREAM -> Icons.Default.PlayArrow
                         else -> Icons.Default.Terminal
                     },
                     contentDescription = null,

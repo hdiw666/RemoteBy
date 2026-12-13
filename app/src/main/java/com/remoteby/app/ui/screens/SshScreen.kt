@@ -260,10 +260,19 @@ fun SshScreen(vm: SshViewModel, profile: ConnectionProfile, settings: AppSetting
                 title = {
                     Column {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                        // 状态文案走字符串资源本地化；message 仅作连接失败/诊断详情补充
+                        val stateLabel = stringResource(when (state) {
+                            SshState.IDLE -> R.string.ssh_state_idle
+                            SshState.CONNECTING -> R.string.ssh_state_connecting
+                            SshState.CONNECTED -> R.string.ssh_state_connected
+                            SshState.DISCONNECTED -> R.string.ssh_state_disconnected
+                            SshState.ERROR -> R.string.ssh_state_error
+                        })
                         Text(
-                            message.ifBlank { state.name },
+                            stateLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (state == SshState.ERROR) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
@@ -347,13 +356,14 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
     val listState = rememberLazyListState()
     val terminalFontFamily = TerminalFonts.familyOf(fontId)
 
-    // 终端字号自适应屏幕宽度：以每行约 80 列为目标，按等宽字体宽高比(≈0.6)推算，
-    // 限制在 11–18sp，避免小屏挤成一行几个字或大屏字过大。行高按字号 1.25 倍。
+    // 终端字号自适应：以竖屏约 40 列（Termux/SSH 常见舒适宽度）为目标，让字符横向撑满可用宽度，
+    // 而不是固定 80 列把手机字号压到下限。等宽 mono 字宽约为字号的 0.6 倍。
+    // 行高按字号 1.2 倍，兼顾紧凑与可读性。
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val targetColumns = 80
-    val fontSp = ((screenWidthDp - 24f) / targetColumns / 0.6f)
-        .coerceIn(11f, 18f).roundToInt()
-    val lineSp = (fontSp * 1.25f).roundToInt()
+    val targetColumns = if (screenWidthDp >= 600) 80 else 40
+    val fontSp = ((screenWidthDp - 16f) / targetColumns / 0.6f)
+        .coerceIn(12f, 20f).roundToInt()
+    val lineSp = (fontSp * 1.2f).roundToInt()
 
     // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
     val ime = rememberImeBridgeController()

@@ -11,6 +11,7 @@ import com.remoteby.app.ui.screens.HomeScreen
 import com.remoteby.app.ui.screens.RdpRoute
 import com.remoteby.app.ui.screens.SettingsScreen
 import com.remoteby.app.ui.screens.SshRoute
+import com.remoteby.app.ui.screens.StreamRoute
 import com.remoteby.app.ui.screens.VncRoute
 
 object Routes {
@@ -19,11 +20,13 @@ object Routes {
     const val VNC = "vnc/{id}"
     const val SSH = "ssh/{id}"
     const val RDP = "rdp/{id}"
+    const val STREAM = "stream/{id}"
 
     fun settings(fromHome: Boolean) = "settings?fromHome=$fromHome"
     fun vnc(id: String) = "vnc/$id"
     fun ssh(id: String) = "ssh/$id"
     fun rdp(id: String) = "rdp/$id"
+    fun stream(id: String) = "stream/$id"
 }
 
 @Composable
@@ -37,6 +40,7 @@ fun AppNavHost(repository: ConnectionRepository) {
                 onOpenVnc = { id -> navController.navigate(Routes.vnc(id)) },
                 onOpenSsh = { id -> navController.navigate(Routes.ssh(id)) },
                 onOpenRdp = { id -> navController.navigate(Routes.rdp(id)) },
+                onOpenStream = { id -> navController.navigate(Routes.stream(id)) },
                 onSettings = { navController.navigate(Routes.settings(true)) }
             )
         }
@@ -90,6 +94,18 @@ fun AppNavHost(repository: ConnectionRepository) {
                 profileId = id,
                 onBack = { navController.popBackStack() },
                 onSettings = { navController.navigate(Routes.settings(false)) }
+            )
+        }
+
+        composable(
+            route = Routes.STREAM,
+            arguments = listOf(navArgument("id") { type = NavType.StringType })
+        ) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            StreamRoute(
+                profileId = id,
+                repository = repository,
+                onBack = { navController.popBackStack() }
             )
         }
     }

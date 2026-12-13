@@ -239,4 +239,38 @@
     <!-- Font display names -->
     <string name="font_system">System monospace</string>
     <string name="font_meslo">Meslo Nerd Font (recommended for p10k)</string>
+
+    <!-- SSH connection status (localized top bar) -->
+    <string name="ssh_state_idle">Not connected</string>
+    <string name="ssh_state_connecting">Connecting…</string>
+    <string name="ssh_state_connected">Connected</string>
+    <string name="ssh_state_disconnected">Disconnected</string>
+    <string name="ssh_state_error">Connection failed</string>
+    <string name="ssh_sessions_count">%1$d sessions</string>
+    <string name="ssh_sessions_count_connected">%1$d sessions · %2$s</string>
+
+    <!-- Moonlight/Sunshine game streaming -->
+    <string name="editor_type_stream">Stream</string>
+    <string name="editor_stream_note">Moonlight/Sunshine game streaming. Port is the HTTPS port (default 47989); pairing PIN is entered when connecting.</string>
+    <string name="filter_stream">Stream</string>
+    <string name="section_stream">Game Streaming</string>
+    <string name="stream_list_empty">No streaming hosts yet, tap + to add</string>
+    <string name="stream_pairing_title">Pair with %1$s</string>
+    <string name="stream_pairing_hint">Enter the PIN below in the Sunshine web UI on your PC to pair</string>
+    <string name="stream_pin_label">Pairing PIN</string>
+    <string name="stream_pair">Pair and connect</string>
+    <string name="stream_pairing">Pairing…</string>
+    <string name="stream_pair_failed">Pairing failed: %1$s</string>
+    <string name="stream_apps_title">Choose an app to stream</string>
+    <string name="stream_desktop">Desktop</string>
+    <string name="stream_connecting">Starting stream…</string>
+    <string name="stream_stage">Stage: %1$s</string>
+    <string name="stream_connected">Stream connected</string>
+    <string name="stream_failed">Stream failed: %1$s</string>
+    <string name="stream_quality">Quality</string>
+    <string name="stream_quality_low">Smooth</string>
+    <string name="stream_quality_medium">Balanced</string>
+    <string name="stream_quality_high">HD</string>
+    <string name="stream_disconnect">Disconnect</string>
+    <string name="stream_no_host">Host not found, check address and network</string>
 </resources>

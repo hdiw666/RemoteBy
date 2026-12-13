@@ -239,4 +239,38 @@
     <!-- 字体显示名 -->
     <string name="font_system">系统等宽</string>
     <string name="font_meslo">Meslo Nerd Font（p10k 推荐）</string>
+
+    <!-- SSH 连接状态（顶栏本地化显示） -->
+    <string name="ssh_state_idle">未连接</string>
+    <string name="ssh_state_connecting">正在连接…</string>
+    <string name="ssh_state_connected">已连接</string>
+    <string name="ssh_state_disconnected">已断开</string>
+    <string name="ssh_state_error">连接失败</string>
+    <string name="ssh_sessions_count">%1$d 个会话</string>
+    <string name="ssh_sessions_count_connected">%1$d 个会话 · %2$s</string>
+
+    <!-- Moonlight/Sunshine 串流 -->
+    <string name="editor_type_stream">串流</string>
+    <string name="editor_stream_note">Moonlight/Sunshine 游戏串流。端口为 HTTPS 端口（默认 47989），配对 PIN 在连接时输入。</string>
+    <string name="filter_stream">串流</string>
+    <string name="section_stream">游戏串流</string>
+    <string name="stream_list_empty">暂无串流主机，点击 + 添加</string>
+    <string name="stream_pairing_title">配对 %1$s</string>
+    <string name="stream_pairing_hint">在电脑上 Sunshine 网页界面输入下方 PIN 完成配对</string>
+    <string name="stream_pin_label">配对 PIN</string>
+    <string name="stream_pair">配对并连接</string>
+    <string name="stream_pairing">正在配对…</string>
+    <string name="stream_pair_failed">配对失败：%1$s</string>
+    <string name="stream_apps_title">选择要串流的应用</string>
+    <string name="stream_desktop">桌面</string>
+    <string name="stream_connecting">正在建立串流…</string>
+    <string name="stream_stage">阶段：%1$s</string>
+    <string name="stream_connected">串流已连接</string>
+    <string name="stream_failed">串流失败：%1$s</string>
+    <string name="stream_quality">画质</string>
+    <string name="stream_quality_low">流畅</string>
+    <string name="stream_quality_medium">均衡</string>
+    <string name="stream_quality_high">高清</string>
+    <string name="stream_disconnect">断开串流</string>
+    <string name="stream_no_host">未找到主机，请检查地址与网络</string>
 </resources>

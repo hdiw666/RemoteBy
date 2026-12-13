@@ -15,8 +15,8 @@ android {
         // v7a/universal=21（兼容 Android 5.0+ 老设备，运行库最低支持版本）。
         minSdk = 21
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.3.8"
+        versionCode = 13
+        versionName = "1.4.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -75,6 +75,8 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "META-INF/INDEX.LIST"
+            excludes += "META-INF/versions/**/OSGI-INF/MANIFEST.MF"
+            excludes += "META-INF/versions/**/OSGI-INF/"
         }
     }
 }
@@ -99,6 +101,11 @@ dependencies {
 
     // SSH / SFTP：mwiede 维护的 JSch 分支，支持现代密钥交换算法
     implementation("com.github.mwiede:jsch:0.2.16")
+
+    // Moonlight 串流：HTTPS 配对/应用列表/主机信息 + PIN 配对 AES 加密
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

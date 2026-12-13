@@ -81,6 +81,12 @@ fun ConnectionEditorDialog(
                 username = username,
                 password = password
             )
+
+            ConnectionType.STREAM -> ConnectionProfile.stream(
+                name = name.ifBlank { host },
+                host = host,
+                port = port.toIntOrNull() ?: 47989
+            )
         }
         return if (initial != null) p.copy(id = initial.id, createdAt = initial.createdAt) else p
     }
@@ -121,6 +127,15 @@ fun ConnectionEditorDialog(
                         },
                         label = { Text("RDP") }
                     )
+                    Spacer(Modifier.padding(horizontal = 4.dp))
+                    FilterChip(
+                        selected = type == ConnectionType.STREAM,
+                        onClick = {
+                            type = ConnectionType.STREAM
+                            if (port == "5900" || port == "22" || port == "3389") port = "47989"
+                        },
+                        label = { Text(stringResource(R.string.editor_type_stream)) }
+                    )
                 }
 
                 OutlinedTextField(
@@ -149,7 +164,7 @@ fun ConnectionEditorDialog(
                     )
                 }
 
-                if (type != ConnectionType.VNC) {
+                if (type == ConnectionType.SSH || type == ConnectionType.RDP) {
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
@@ -159,20 +174,28 @@ fun ConnectionEditorDialog(
                     )
                 }
 
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = {
-                        Text(stringResource(when (type) {
-                            ConnectionType.VNC -> R.string.editor_vnc_password
-                            ConnectionType.RDP -> R.string.editor_rdp_password
-                            ConnectionType.SSH -> R.string.editor_ssh_password
-                        }))
-                    },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (type == ConnectionType.STREAM) {
+                    Text(
+                        stringResource(R.string.editor_stream_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = {
+                            Text(stringResource(when (type) {
+                                ConnectionType.VNC -> R.string.editor_vnc_password
+                                ConnectionType.RDP -> R.string.editor_rdp_password
+                                else -> R.string.editor_ssh_password
+                            }))
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 if (type == ConnectionType.VNC) {
                     var tunnelExpanded by remember { mutableStateOf(false) }

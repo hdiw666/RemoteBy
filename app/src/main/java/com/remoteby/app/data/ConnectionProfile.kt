@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import java.util.UUID
 
 enum class ConnectionType {
-    VNC, SSH, RDP
+    VNC, SSH, RDP, STREAM
 }
 
 /** 一条远程连接配置。生产环境应对 password 做 Keystore 加密存储。 */
@@ -66,6 +66,18 @@ data class ConnectionProfile(
             port = port,
             username = username,
             password = password
+        )
+
+        /** Moonlight/Sunshine 游戏串流主机。port 为 HTTPS 端口（默认 47989）。 */
+        fun stream(
+            name: String,
+            host: String,
+            port: Int = 47989
+        ) = ConnectionProfile(
+            name = name,
+            type = ConnectionType.STREAM,
+            host = host,
+            port = port
         )
     }
 }

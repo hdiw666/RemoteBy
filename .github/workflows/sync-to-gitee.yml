@@ -52,6 +52,9 @@ jobs:
 
       - name: Push code + tags to Gitee main repo
         run: |
+          # Gitee 默认分支是 main，master 为兼容保留，两者必须同时对齐，
+          # 否则 tag 只在 master 可达、main 上的发行版页面看不到新版本。
+          git push gitee HEAD:main --force
           git push gitee HEAD:master --force
           git push gitee --tags --force
 

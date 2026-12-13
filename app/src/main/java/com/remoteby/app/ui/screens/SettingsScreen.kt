@@ -389,14 +389,6 @@ fun SettingsScreen(
                                             modifier = Modifier.clickable { showViewScaleDialog = true }
                                         )
                                     }
-                                    item {
-                                        ListItem(
-                                            headlineContent = { Text(stringResource(R.string.settings_ssh_debug_log)) },
-                                            supportingContent = { Text(stringResource(R.string.log_view_desc)) },
-                                            leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
-                                            modifier = Modifier.clickable { showLogDialog = true }
-                                        )
-                                    }
                                 }
                             }
                         }

@@ -13,6 +13,8 @@
 
 > 📦 预编译 APK（arm64 / v7a / universal）：[GitHub releases/](https://github.com/hdiw666/RemoteBy/tree/main/releases) · [Gitee releases/](https://gitee.com/hdiw666/RemoteBy/tree/master/releases)（普通文件，直接下载）　|　📜 [更新日志 CHANGELOG.md](CHANGELOG.md)
 
+> 🛠️ **开发文档**：完整开发资料集中在 [`docs/`](docs/INDEX.md)（架构、构建发布、功能实现、踩坑记录、本地化指南、已知限制）。使用 WorkBuddy / CodeBuddy 项目模式打开本仓库时会自动读取根目录 `CODEBUDDY.md`，可直接接手开发。
+
 ---
 
 ## 一、功能概览

@@ -3,6 +3,8 @@ package com.remoteby.app.ui.screens
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -201,10 +203,18 @@ fun SettingsScreen(
                 }
             }
             // 板块 Pager：与连接页一样可左右拖动切换。
+            // 与主页一致：用无弹性 spring 防止惯性把目标页"滑过头"到相反方向。
             HorizontalPager(
                 state = boardPager,
                 modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 1
+                beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = boardPager,
+                    snapAnimationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
             ) { boardPage ->
                 when (boardPage) {
                     // ===== 通用板块：外观 + 语言 =====
@@ -262,10 +272,18 @@ fun SettingsScreen(
                             }
                         }
                         // 二级功能 Pager：先左右划切子栏，划到最左/最右端再继续划会切换上层板块。
+                        // 与主页/板块 Pager 一致使用无弹性 spring，防止惯性滑过头、方向颠倒。
                         HorizontalPager(
                             state = featurePager,
                             modifier = Modifier.fillMaxSize(),
-                            beyondViewportPageCount = 1
+                            beyondViewportPageCount = 1,
+                            flingBehavior = PagerDefaults.flingBehavior(
+                                state = featurePager,
+                                snapAnimationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
                         ) { featurePage ->
                             when (featurePage) {
                                 // SSH 栏

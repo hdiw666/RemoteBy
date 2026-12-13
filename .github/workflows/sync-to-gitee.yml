@@ -56,35 +56,58 @@ jobs:
           git push gitee --tags --force
 
       # APK 来源：GitHub Releases 附件（主仓库已不内嵌 releases/ 目录）。
-      # 增量同步到 Gitee 独立仓库，已有且内容相同的跳过。
+      # 增量同步到 Gitee 独立仓库。只处理近期 KEEP_TAGS 个版本，且先用 API 查询
+      # asset 的名称与大小（只查不下载），本地已有同大小文件的直接跳过下载——
+      # 避免每次 push 都全量下载全部历史 APK（约 2.5GB）导致本步骤长时间挂起。
       - name: Sync APKs to Gitee releases repo
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          mkdir -p /tmp/rb-apks
-          for tag in $(gh release list --repo hdiw666/RemoteBy --limit 100 --json tagName -q '.[].tagName'); do
-            gh release download "$tag" --repo hdiw666/RemoteBy --pattern '*.apk' --dir /tmp/rb-apks --clobber >/dev/null 2>&1 || true
-          done
-          count=$(find /tmp/rb-apks -name '*.apk' | wc -l)
-          echo "从 GitHub Releases 下载到 $count 个 APK"
-          [ "$count" -gt 0 ] || exit 0
+          KEEP_TAGS=3   # 发布仓库只保留近期 3 个版本，更旧的走 GitHub Releases
 
-          git clone git@gitee.com:hdiw666/RemoteBy-Releases.git /tmp/rb-releases
+          # 先浅克隆发布仓库，拿到当前已有文件（无需反复下载即可比对）
+          git clone --depth 1 git@gitee.com:hdiw666/RemoteBy-Releases.git /tmp/rb-releases
           cd /tmp/rb-releases
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          for f in /tmp/rb-apks/*.apk; do
-            [ -e "$f" ] || continue
-            b=$(basename "$f")
-            if [ ! -f "$b" ] || ! cmp -s "$f" "$b"; then
-              cp "$f" .
-            fi
+
+          tags=$(gh release list --repo hdiw666/RemoteBy --limit "$KEEP_TAGS" --json tagName -q '.[].tagName')
+          echo "近期需同步的版本: $(echo "$tags" | tr '\n' ' ')"
+
+          for tag in $tags; do
+            # 查询该 release 的 APK asset 名称+大小，不下载
+            while IFS=$'\t' read -r name size; do
+              [ -n "$name" ] || continue
+              if [ -f "$name" ] && [ "$(stat -c %s "$name")" = "$size" ]; then
+                echo "跳过（已有且大小一致）: $name"
+                continue
+              fi
+              echo "下载缺失/变更: $name ($size bytes) <- $tag"
+              gh release download "$tag" --repo hdiw666/RemoteBy --pattern "$name" --dir . --clobber >/dev/null 2>&1 || true
+            done < <(gh api "repos/hdiw666/RemoteBy/releases/tags/$tag" \
+                      --jq '.assets[] | select(.name | endswith(".apk")) | "\(.name)\t\(.size)"')
           done
+
+          # 温和清理：删除不属于近期版本的历史 APK，防止发布仓库再次累积爆仓
+          if [ -n "$tags" ]; then
+            for f in RemoteBy-v*.apk; do
+              [ -e "$f" ] || continue
+              keep=0
+              for tag in $tags; do
+                case "$f" in "RemoteBy-$tag"-*) keep=1 ;; esac
+              done
+              if [ "$keep" -eq 0 ]; then
+                echo "清理旧版本: $f"
+                rm -f "$f"
+              fi
+            done
+          fi
+
           git add -A
           if git diff --cached --quiet; then
             echo "独立仓库已是最新，无需同步"
           else
-            git commit -m "chore: sync APKs from GitHub Releases"
+            git commit -m "chore: sync APKs from GitHub Releases (incremental)"
             git push origin master
           fi

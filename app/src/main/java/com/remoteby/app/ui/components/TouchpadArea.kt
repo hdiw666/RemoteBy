@@ -18,9 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.remoteby.app.R
 import com.remoteby.app.util.AppLogger
 import kotlin.math.abs
 
@@ -58,7 +60,7 @@ fun TouchpadArea(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "触摸板 · 滑动移动指针 · 轻点左键 · 长按右键 · 双击左键",
+            text = stringResource(R.string.touchpad_hint),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
@@ -82,8 +84,9 @@ fun HomeScreen(
 
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ConnectionProfile?>(null) }
-    // 分类标签：0=全部 1=VNC 2=SSH 3=RDP
-    var filter by remember { mutableIntStateOf(0) }
+    // 分类标签：0=全部 1=VNC 2=SSH 3=RDP，滑动切换与 Tab 联动
+    val pagerState = rememberPagerState(pageCount = { 4 })
+    val filter = pagerState.currentPage
 
     // 附近 VNC 设备发现（mDNS）
     val discovered by VncDiscovery.servers.collectAsStateWithLifecycle()
@@ -138,113 +141,91 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // 分类标签页：全部 / VNC / SSH / RDP
+            // 分类标签页：点击切换 + 左右滑动切换
+            val tabs = listOf(
+                stringResource(R.string.filter_all),
+                stringResource(R.string.filter_vnc),
+                stringResource(R.string.filter_ssh),
+                stringResource(R.string.filter_rdp)
+            )
             TabRow(selectedTabIndex = filter) {
-                Tab(
-                    selected = filter == 0, onClick = { filter = 0 },
-                    text = { Text(stringResource(R.string.filter_all)) }
-                )
-                Tab(
-                    selected = filter == 1, onClick = { filter = 1 },
-                    text = { Text(stringResource(R.string.filter_vnc)) }
-                )
-                Tab(
-                    selected = filter == 2, onClick = { filter = 2 },
-                    text = { Text(stringResource(R.string.filter_ssh)) }
-                )
-                Tab(
-                    selected = filter == 3, onClick = { filter = 3 },
-                    text = { Text(stringResource(R.string.filter_rdp)) }
-                )
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = filter == index,
+                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                        text = { Text(title) }
+                    )
+                }
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-            // 附近设备发现（mDNS）：仅在全部或 VNC 标签显示
-            if (filter == 0 || filter == 1) item {
-                DiscoveryCard(
-                    running = discovering,
-                    servers = discovered,
-                    onToggle = {
-                        if (discovering) VncDiscovery.stop() else VncDiscovery.start(context)
-                    },
-                    onAdd = { srv ->
-                        val existing = vncList.find { it.host == srv.host && it.port == srv.port }
-                        if (existing != null) {
-                            onOpenVnc(existing.id)
-                        } else {
-                            val id = java.util.UUID.randomUUID().toString()
-                            scope.launch {
-                                repository.save(
-                                    ConnectionProfile.vnc(
-                                        name = srv.name,
-                                        host = srv.host,
-                                        port = srv.port
-                                    ).copy(id = id)
-                                )
-                                onOpenVnc(id)
+            HorizontalPager(state = pagerState) { page ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // 附近设备发现（mDNS）：全部 / VNC 页显示
+                    if (page == 0 || page == 1) item {
+                        DiscoveryCard(
+                            running = discovering,
+                            servers = discovered,
+                            onToggle = {
+                                if (discovering) VncDiscovery.stop() else VncDiscovery.start(context)
+                            },
+                            onAdd = { srv ->
+                                val existing = vncList.find { it.host == srv.host && it.port == srv.port }
+                                if (existing != null) {
+                                    onOpenVnc(existing.id)
+                                } else {
+                                    val id = java.util.UUID.randomUUID().toString()
+                                    scope.launch {
+                                        repository.save(
+                                            ConnectionProfile.vnc(
+                                                name = srv.name,
+                                                host = srv.host,
+                                                port = srv.port
+                                            ).copy(id = id)
+                                        )
+                                        onOpenVnc(id)
+                                    }
+                                }
                             }
+                        )
+                    }
+
+                    // VNC
+                    if (page == 0 || page == 1) {
+                        item { SectionHeader(stringResource(R.string.section_vnc), Icons.Default.Computer, VncBlue) }
+                        if (vncList.isEmpty()) item { EmptyHint(stringResource(R.string.vnc_list_empty)) }
+                        items(vncList, key = { it.id }) { profile ->
+                            ConnectionCard(profile, { onOpenVnc(profile.id) },
+                                { editing = profile; showEditor = true },
+                                { scope.launch { repository.delete(profile.id) } })
                         }
                     }
-                )
-            }
 
-            // VNC 分区：全部 / VNC
-            if (filter == 0 || filter == 1) {
-                item {
-                    SectionHeader(stringResource(R.string.section_vnc), Icons.Default.Computer, VncBlue)
-                }
-                if (vncList.isEmpty()) {
-                    item { EmptyHint(stringResource(R.string.vnc_list_empty)) }
-                }
-                items(vncList, key = { it.id }) { profile ->
-                    ConnectionCard(
-                        profile = profile,
-                        onClick = { onOpenVnc(profile.id) },
-                        onEdit = { editing = profile; showEditor = true },
-                        onDelete = { scope.launch { repository.delete(profile.id) } }
-                    )
-                }
-            }
+                    // SSH
+                    if (page == 0 || page == 2) {
+                        item { SectionHeader(stringResource(R.string.section_ssh), Icons.Default.Terminal, SshTeal) }
+                        if (sshList.isEmpty()) item { EmptyHint(stringResource(R.string.ssh_list_empty)) }
+                        items(sshList, key = { it.id }) { profile ->
+                            ConnectionCard(profile, { onOpenSsh(profile.id) },
+                                { editing = profile; showEditor = true },
+                                { scope.launch { repository.delete(profile.id) } })
+                        }
+                    }
 
-            // SSH 分区：全部 / SSH
-            if (filter == 0 || filter == 2) {
-                item {
-                    SectionHeader(stringResource(R.string.section_ssh), Icons.Default.Terminal, SshTeal)
+                    // RDP
+                    if (page == 0 || page == 3) {
+                        item { SectionHeader(stringResource(R.string.section_rdp), Icons.Default.DesktopWindows, androidx.compose.ui.graphics.Color(0xFF7B1FA2)) }
+                        if (rdpList.isEmpty()) item { EmptyHint(stringResource(R.string.rdp_list_empty)) }
+                        items(rdpList, key = { it.id }) { profile ->
+                            ConnectionCard(profile, { onOpenRdp(profile.id) },
+                                { editing = profile; showEditor = true },
+                                { scope.launch { repository.delete(profile.id) } })
+                        }
+                    }
                 }
-                if (sshList.isEmpty()) {
-                    item { EmptyHint(stringResource(R.string.ssh_list_empty)) }
-                }
-                items(sshList, key = { it.id }) { profile ->
-                    ConnectionCard(
-                        profile = profile,
-                        onClick = { onOpenSsh(profile.id) },
-                        onEdit = { editing = profile; showEditor = true },
-                        onDelete = { scope.launch { repository.delete(profile.id) } }
-                    )
-                }
-            }
-
-            // RDP 分区：全部 / RDP
-            if (filter == 0 || filter == 3) {
-                item {
-                    SectionHeader("远程桌面 (RDP)", Icons.Default.DesktopWindows, androidx.compose.ui.graphics.Color(0xFF7B1FA2))
-                }
-                if (rdpList.isEmpty()) {
-                    item { EmptyHint("暂无 RDP 连接，点击 + 添加") }
-                }
-                items(rdpList, key = { it.id }) { profile ->
-                    ConnectionCard(
-                        profile = profile,
-                        onClick = { onOpenRdp(profile.id) },
-                        onEdit = { editing = profile; showEditor = true },
-                        onDelete = { scope.launch { repository.delete(profile.id) } }
-                    )
-                }
-            }
             }
         }
     }

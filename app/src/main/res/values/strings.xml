@@ -149,4 +149,94 @@
     <string name="discovery_searching">正在搜索局域网内的 VNC 服务…</string>
     <string name="discovery_tip">点击设备即可添加并连接（需设备开启 mDNS 广播，如 RealVNC/TightVNC）</string>
     <string name="discovery_add">添加</string>
+
+    <!-- 首页 RDP -->
+    <string name="section_rdp">远程桌面 · RDP</string>
+    <string name="rdp_list_empty">还没有 RDP 连接，点击右下角新建</string>
+
+    <!-- SSH 多会话标签 -->
+    <string name="ssh_new_session">新建 SSH 会话</string>
+    <string name="ssh_no_profile">没有可用的 SSH 连接，请先在首页添加</string>
+    <string name="ssh_close_session">关闭会话</string>
+    <string name="ssh_new_session_icon">新建会话</string>
+    <string name="ssh_debug_log_panel">SSH 日志</string>
+    <string name="ssh_log_toggle">%1$s  state=%2$s  （点此%3$s）</string>
+    <string name="ssh_log_collapse">收起</string>
+    <string name="ssh_log_expand">展开</string>
+    <string name="ssh_log_clear">清空</string>
+    <string name="ssh_send_test">发送测试命令</string>
+    <string name="ssh_send_enter">仅发送回车</string>
+    <string name="ssh_error_not_connected">请先建立 SSH 连接</string>
+
+    <!-- SSH 隧道 -->
+    <string name="tunnel_running">隧道随 SSH 连接运行</string>
+    <string name="tunnel_need_connect">请先连接 SSH 再启用隧道</string>
+    <string name="tunnel_add">新增</string>
+    <string name="tunnel_empty">暂无隧道，点击「新增」添加端口转发</string>
+    <string name="tunnel_type_local">本地转发</string>
+    <string name="tunnel_type_remote">远程转发</string>
+    <string name="tunnel_type_dynamic">动态 SOCKS</string>
+    <string name="tunnel_desc_local">访问手机本地端口即经 SSH 服务器访问目标主机</string>
+    <string name="tunnel_desc_remote">访问 SSH 服务器端口即反向访问手机侧目标</string>
+    <string name="tunnel_desc_dynamic">手机本地端口作为 SOCKS5 代理，流量经 SSH 服务器转发</string>
+    <string name="tunnel_dialog_title">新增 SSH 隧道</string>
+    <string name="tunnel_name">名称（可选）</string>
+    <string name="tunnel_listen_port_local">本地监听端口</string>
+    <string name="tunnel_listen_port_remote">远端监听端口</string>
+    <string name="tunnel_target_host">目标主机</string>
+    <string name="tunnel_target_port">目标端口</string>
+    <string name="tunnel_state_running">运行中</string>
+    <string name="tunnel_state_failed">失败</string>
+    <string name="tunnel_delete">删除隧道</string>
+    <string name="tunnel_local">本地</string>
+    <string name="tunnel_full">远程</string>
+
+    <!-- 日志与诊断 -->
+    <string name="log_section">日志与诊断</string>
+    <string name="log_view">查看运行日志</string>
+    <string name="log_view_desc">实时查看所有功能的运行记录</string>
+    <string name="log_export">导出日志</string>
+    <string name="log_export_desc">分享日志文件用于问题排查</string>
+    <string name="log_clear">清空日志</string>
+    <string name="log_clear_desc">删除全部已记录日志</string>
+    <string name="log_no_logs">暂无日志</string>
+    <string name="log_cleared">日志已清空</string>
+    <string name="log_clear_confirm">确定删除全部运行日志吗？此操作不可撤销。</string>
+    <string name="log_viewer_title">运行日志（%1$d 条）</string>
+    <string name="log_export_action">导出</string>
+    <string name="log_close">关闭</string>
+
+    <!-- 远程画面工具栏 -->
+    <string name="remote_input_label">输入:</string>
+    <string name="remote_layout_label">布局:</string>
+    <string name="remote_mouse">鼠标</string>
+    <string name="remote_shortcuts">快捷键</string>
+    <string name="remote_trackpad">触摸板</string>
+    <string name="remote_touchpad">画板滑动</string>
+    <string name="remote_click">点击</string>
+    <string name="remote_combo_keys">组合快捷键</string>
+    <string name="touchpad_hint">触摸板 · 滑动移动指针 · 轻点左键 · 长按右键 · 双击左键</string>
+    <string name="remote_mouse_hint">鼠标（点击画面定位后使用）</string>
+    <string name="mouse_left">左键</string>
+    <string name="mouse_middle">中键</string>
+    <string name="mouse_right">右键</string>
+    <string name="wheel_up">滚轮↑</string>
+    <string name="wheel_down">滚轮↓</string>
+    <string name="mouse_double">双击</string>
+    <string name="kb_fold">折叠键盘</string>
+    <string name="kb_expand">展开键盘</string>
+    <string name="kb_popup">弹出输入法键盘</string>
+    <string name="paste_to_remote">发送剪贴板到远端</string>
+    <string name="screenshot">截图</string>
+    <string name="screenshot_saved">已保存截图：%1$s</string>
+    <string name="screenshot_failed">截图失败</string>
+    <string name="layout_simple">简洁</string>
+    <string name="layout_full">完整</string>
+    <string name="layout_win">Win</string>
+    <string name="layout_linux">Linux</string>
+    <string name="layout_mac">Mac</string>
+
+    <!-- 字体显示名 -->
+    <string name="font_system">系统等宽</string>
+    <string name="font_meslo">Meslo Nerd Font（p10k 推荐）</string>
 </resources>

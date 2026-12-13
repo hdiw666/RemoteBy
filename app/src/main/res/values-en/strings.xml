@@ -149,4 +149,94 @@
     <string name="discovery_searching">Searching for VNC services on the LAN…</string>
     <string name="discovery_tip">Tap a device to add and connect (requires mDNS advertising, e.g. RealVNC/TightVNC)</string>
     <string name="discovery_add">Add</string>
+
+    <!-- Home RDP -->
+    <string name="section_rdp">Remote Desktop · RDP</string>
+    <string name="rdp_list_empty">No RDP connections yet. Tap + to add one.</string>
+
+    <!-- SSH multiple sessions -->
+    <string name="ssh_new_session">New SSH session</string>
+    <string name="ssh_no_profile">No SSH connections available. Add one on the home screen first.</string>
+    <string name="ssh_close_session">Close session</string>
+    <string name="ssh_new_session_icon">New session</string>
+    <string name="ssh_debug_log_panel">SSH log</string>
+    <string name="ssh_log_toggle">%1$s  state=%2$s  (tap to %3$s)</string>
+    <string name="ssh_log_collapse">collapse</string>
+    <string name="ssh_log_expand">expand</string>
+    <string name="ssh_log_clear">Clear</string>
+    <string name="ssh_send_test">Send test command</string>
+    <string name="ssh_send_enter">Send Enter only</string>
+    <string name="ssh_error_not_connected">Please establish an SSH connection first</string>
+
+    <!-- SSH tunnels -->
+    <string name="tunnel_running">Tunnels run with the SSH connection</string>
+    <string name="tunnel_need_connect">Connect SSH before enabling tunnels</string>
+    <string name="tunnel_add">Add</string>
+    <string name="tunnel_empty">No tunnels. Tap Add to create a port forward.</string>
+    <string name="tunnel_type_local">Local forward</string>
+    <string name="tunnel_type_remote">Remote forward</string>
+    <string name="tunnel_type_dynamic">Dynamic SOCKS</string>
+    <string name="tunnel_desc_local">Access a local port on the phone via the SSH server to reach the target</string>
+    <string name="tunnel_desc_remote">Access a port on the SSH server to reach a target on the phone side</string>
+    <string name="tunnel_desc_dynamic">A local port acts as a SOCKS5 proxy, routing traffic through the SSH server</string>
+    <string name="tunnel_dialog_title">New SSH tunnel</string>
+    <string name="tunnel_name">Name (optional)</string>
+    <string name="tunnel_listen_port_local">Local listen port</string>
+    <string name="tunnel_listen_port_remote">Remote listen port</string>
+    <string name="tunnel_target_host">Target host</string>
+    <string name="tunnel_target_port">Target port</string>
+    <string name="tunnel_state_running">Running</string>
+    <string name="tunnel_state_failed">Failed</string>
+    <string name="tunnel_delete">Delete tunnel</string>
+    <string name="tunnel_local">Local</string>
+    <string name="tunnel_full">Remote</string>
+
+    <!-- Logs and diagnostics -->
+    <string name="log_section">Logs &amp; diagnostics</string>
+    <string name="log_view">View runtime logs</string>
+    <string name="log_view_desc">See live records of all features</string>
+    <string name="log_export">Export logs</string>
+    <string name="log_export_desc">Share the log file for troubleshooting</string>
+    <string name="log_clear">Clear logs</string>
+    <string name="log_clear_desc">Delete all recorded logs</string>
+    <string name="log_no_logs">No logs yet</string>
+    <string name="log_cleared">Logs cleared</string>
+    <string name="log_clear_confirm">Delete all runtime logs? This cannot be undone.</string>
+    <string name="log_viewer_title">Runtime logs (%1$d entries)</string>
+    <string name="log_export_action">Export</string>
+    <string name="log_close">Close</string>
+
+    <!-- Remote toolbar -->
+    <string name="remote_input_label">Input:</string>
+    <string name="remote_layout_label">Layout:</string>
+    <string name="remote_mouse">Mouse</string>
+    <string name="remote_shortcuts">Shortcuts</string>
+    <string name="remote_trackpad">Trackpad</string>
+    <string name="remote_touchpad">Swipe pad</string>
+    <string name="remote_click">Click</string>
+    <string name="remote_combo_keys">Key combos</string>
+    <string name="touchpad_hint">Trackpad · swipe to move pointer · tap for left click · long press for right click · double tap for double click</string>
+    <string name="remote_mouse_hint">Mouse (tap the screen to position first)</string>
+    <string name="mouse_left">Left</string>
+    <string name="mouse_middle">Middle</string>
+    <string name="mouse_right">Right</string>
+    <string name="wheel_up">Wheel ↑</string>
+    <string name="wheel_down">Wheel ↓</string>
+    <string name="mouse_double">Double click</string>
+    <string name="kb_fold">Hide keyboard</string>
+    <string name="kb_expand">Show keyboard</string>
+    <string name="kb_popup">Show IME keyboard</string>
+    <string name="paste_to_remote">Send clipboard to remote</string>
+    <string name="screenshot">Screenshot</string>
+    <string name="screenshot_saved">Screenshot saved: %1$s</string>
+    <string name="screenshot_failed">Screenshot failed</string>
+    <string name="layout_simple">Compact</string>
+    <string name="layout_full">Full</string>
+    <string name="layout_win">Win</string>
+    <string name="layout_linux">Linux</string>
+    <string name="layout_mac">Mac</string>
+
+    <!-- Font display names -->
+    <string name="font_system">System monospace</string>
+    <string name="font_meslo">Meslo Nerd Font (recommended for p10k)</string>
 </resources>

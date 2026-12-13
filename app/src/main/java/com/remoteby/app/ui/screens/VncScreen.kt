@@ -259,16 +259,16 @@ fun VncScreen(
                     IconButton(onClick = { keyboardExpanded = !keyboardExpanded }) {
                         Icon(
                             if (keyboardExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                            contentDescription = if (keyboardExpanded) "折叠键盘" else "展开键盘"
+                            contentDescription = stringResource(if (keyboardExpanded) R.string.kb_fold else R.string.kb_expand)
                         )
                     }
                     IconButton(onClick = { ime.requestFocusAndShowKeyboard() }) {
-                        Icon(Icons.Default.Keyboard, contentDescription = "弹出输入法键盘")
+                        Icon(Icons.Default.Keyboard, contentDescription = stringResource(R.string.kb_popup))
                     }
                     IconButton(onClick = {
                         clipboard.getText()?.text?.takeIf { it.isNotEmpty() }?.let { vm.sendCutText(it) }
                     }) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = "发送剪贴板到远端")
+                        Icon(Icons.Default.ContentPaste, contentDescription = stringResource(R.string.paste_to_remote))
                     }
                     IconButton(onClick = {
                         val view = glRef.value
@@ -276,24 +276,24 @@ fun VncScreen(
                             FrameCapture.captureSurface(context, view) { name ->
                                 android.widget.Toast.makeText(
                                     context,
-                                    if (name != null) "已保存截图：$name" else "截图失败（需 Android 8+）",
+                                    if (name != null) context.getString(R.string.screenshot_saved, name) else context.getString(R.string.screenshot_failed),
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             }
                         }
                     }) {
-                        Icon(Icons.Default.PhotoCamera, contentDescription = "截图")
+                        Icon(Icons.Default.PhotoCamera, contentDescription = stringResource(R.string.screenshot))
                     }
                     FilterChip(
                         selected = showMouseMenu,
                         onClick = { showMouseMenu = !showMouseMenu; if (showMouseMenu) showShortcutMenu = false },
                         leadingIcon = { Icon(Icons.Default.Mouse, contentDescription = null) },
-                        label = { Text("鼠标") }
+                        label = { Text(stringResource(R.string.remote_mouse)) }
                     )
                     FilterChip(
                         selected = showShortcutMenu,
                         onClick = { showShortcutMenu = !showShortcutMenu; if (showShortcutMenu) showMouseMenu = false },
-                        label = { Text("快捷键") }
+                        label = { Text(stringResource(R.string.remote_shortcuts)) }
                     )
                 }
 
@@ -306,12 +306,12 @@ fun VncScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("输入:", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.remote_input_label), style = MaterialTheme.typography.labelSmall)
                     listOf(
-                        "mouse" to "鼠标",
-                        "trackpad" to "触摸板",
-                        "touchpad" to "画板滑动",
-                        "click" to "点击"
+                        "mouse" to stringResource(R.string.remote_mouse),
+                        "trackpad" to stringResource(R.string.remote_trackpad),
+                        "touchpad" to stringResource(R.string.remote_touchpad),
+                        "click" to stringResource(R.string.remote_click)
                     ).forEach { (id, label) ->
                         FilterChip(
                             selected = inputMode == id,
@@ -411,8 +411,8 @@ private fun VncKeyBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("布局:", style = MaterialTheme.typography.labelSmall)
-            listOf("simple" to "简洁", "win" to "Win", "linux" to "Linux", "mac" to "Mac").forEach { (id, label) ->
+            Text(stringResource(R.string.remote_layout_label), style = MaterialTheme.typography.labelSmall)
+            listOf("simple" to stringResource(R.string.layout_simple), "win" to stringResource(R.string.layout_win), "linux" to stringResource(R.string.layout_linux), "mac" to stringResource(R.string.layout_mac)).forEach { (id, label) ->
                 FilterChip(
                     selected = keyboardMode == id,
                     onClick = { if (keyboardMode != id) onModeChange(id) },
@@ -511,7 +511,7 @@ private fun VncShortcutMenu(vm: VncViewModel, keyboardMode: String) {
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        Text("组合快捷键", style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.remote_combo_keys), style = MaterialTheme.typography.labelMedium)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -570,7 +570,7 @@ private fun VncMouseMenu(vm: VncViewModel) {
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        Text("鼠标（点击画面定位后使用）", style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.remote_mouse_hint), style = MaterialTheme.typography.labelMedium)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -578,12 +578,12 @@ private fun VncMouseMenu(vm: VncViewModel) {
                 .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            KeyButton("左键") { vm.mouseClick(1) }
-            KeyButton("中键") { vm.mouseClick(2) }
-            KeyButton("右键") { vm.mouseClick(4) }
-            KeyButton("滚轮↑") { vm.mouseClick(8) }
-            KeyButton("滚轮↓") { vm.mouseClick(16) }
-            KeyButton("双击") { vm.mouseClick(1); vm.mouseClick(1) }
+            KeyButton(stringResource(R.string.mouse_left)) { vm.mouseClick(1) }
+            KeyButton(stringResource(R.string.mouse_middle)) { vm.mouseClick(2) }
+            KeyButton(stringResource(R.string.mouse_right)) { vm.mouseClick(4) }
+            KeyButton(stringResource(R.string.wheel_up)) { vm.mouseClick(8) }
+            KeyButton(stringResource(R.string.wheel_down)) { vm.mouseClick(16) }
+            KeyButton(stringResource(R.string.mouse_double)) { vm.mouseClick(1); vm.mouseClick(1) }
         }
     }
 }

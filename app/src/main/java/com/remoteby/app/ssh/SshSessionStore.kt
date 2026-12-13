@@ -1,6 +1,9 @@
 package com.remoteby.app.ssh
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.remoteby.app.data.ConnectionProfile
 
 /**
@@ -16,20 +19,30 @@ class SshSessionStore {
     data class Session(
         val id: String = java.util.UUID.randomUUID().toString(),
         val profile: ConnectionProfile,
-        val vm: SshViewModel
+        val vm: SshViewModel,
+        /** 标签栏显示名；同一连接开多个标签时用序号区分。 */
+        val displayName: String = profile.name
     )
 
     val sessions = mutableStateListOf<Session>()
-    var activeId: String? = null
+    /** 必须是 Compose 状态：新建/关闭标签后依赖它触发重组，普通变量不会刷新 UI。 */
+    var activeId by mutableStateOf<String?>(null)
 
-    /** 新建会话（若该 profile 已有会话则直接切到它，避免重复连接）。 */
+    /** 首次进入时打开导航带入的连接（同 profile 已存在则复用）。 */
     fun open(profile: ConnectionProfile): Session {
         val existing = sessions.find { it.profile.id == profile.id }
         if (existing != null) {
             activeId = existing.id
             return existing
         }
-        val session = Session(profile = profile, vm = SshViewModel())
+        return openNew(profile)
+    }
+
+    /** 用户点 + 新建标签：始终创建独立会话，不做去重（同一连接可开多个终端）。 */
+    fun openNew(profile: ConnectionProfile): Session {
+        val sameCount = sessions.count { it.profile.id == profile.id }
+        val label = if (sameCount == 0) profile.name else "${profile.name} ${sameCount + 1}"
+        val session = Session(profile = profile, vm = SshViewModel(), displayName = label)
         sessions.add(session)
         activeId = session.id
         return session

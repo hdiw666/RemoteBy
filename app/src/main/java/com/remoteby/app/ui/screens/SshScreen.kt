@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.Arrangement
@@ -68,10 +69,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.remoteby.app.R
@@ -146,29 +149,35 @@ fun SshRoute(
                 val active = session.id == store.activeId
                 Row(
                     modifier = Modifier
-                        .height(44.dp)
-                        .clickable { store.activeId = session.id }
+                        .height(40.dp)
+                        .padding(end = 6.dp)
                         .background(
-                            if (active) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surface
+                            color = if (active) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50) // 胶囊形
                         )
-                        .padding(horizontal = 10.dp),
+                        .clickable { store.activeId = session.id }
+                        .padding(start = 14.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        session.profile.name,
+                        session.displayName,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.size(4.dp))
+                    Spacer(Modifier.size(2.dp))
                     IconButton(onClick = { store.close(session.id) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭会话", modifier = Modifier.size(14.dp))
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.ssh_close_session),
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
             }
             IconButton(onClick = { showSessionPicker = true }) {
-                Icon(Icons.Default.Add, contentDescription = "新建会话")
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.ssh_new_session_icon))
             }
         }
 
@@ -191,18 +200,18 @@ fun SshRoute(
     if (showSessionPicker) {
         AlertDialog(
             onDismissRequest = { showSessionPicker = false },
-            title = { Text("新建 SSH 会话") },
+            title = { Text(stringResource(R.string.ssh_new_session)) },
             text = {
                 Column {
                     if (sshProfiles.isEmpty()) {
-                        Text("没有可用的 SSH 连接，请先在首页添加", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.ssh_no_profile), style = MaterialTheme.typography.bodySmall)
                     } else {
                         sshProfiles.forEach { p ->
                             ListItem(
                                 headlineContent = { Text(p.name) },
                                 supportingContent = { Text("${p.username}@${p.host}:${p.port}") },
                                 modifier = Modifier.clickable {
-                                    store.open(p)
+                                    store.openNew(p)
                                     showSessionPicker = false
                                 }
                             )
@@ -210,7 +219,7 @@ fun SshRoute(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showSessionPicker = false }) { Text("取消") } }
+            confirmButton = { TextButton(onClick = { showSessionPicker = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 }
@@ -338,6 +347,14 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
     val listState = rememberLazyListState()
     val terminalFontFamily = TerminalFonts.familyOf(fontId)
 
+    // 终端字号自适应屏幕宽度：以每行约 80 列为目标，按等宽字体宽高比(≈0.6)推算，
+    // 限制在 11–18sp，避免小屏挤成一行几个字或大屏字过大。行高按字号 1.25 倍。
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val targetColumns = 80
+    val fontSp = ((screenWidthDp - 24f) / targetColumns / 0.6f)
+        .coerceIn(11f, 18f).roundToInt()
+    val lineSp = (fontSp * 1.25f).roundToInt()
+
     // 原生输入法桥接：比 Compose BasicTextField 对国产输入法兼容性更好
     val ime = rememberImeBridgeController()
 
@@ -363,22 +380,27 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "SSH 日志  state=${state.name}  （点此${if (logOpen) "收起" else "展开"}）",
+                        stringResource(
+                            R.string.ssh_log_toggle,
+                            stringResource(R.string.ssh_debug_log_panel),
+                            state.name,
+                            stringResource(if (logOpen) R.string.ssh_log_collapse else R.string.ssh_log_expand)
+                        ),
                         color = Color(0xFF7CFC9A), fontSize = 10.sp,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { vm.clearLog() }) {
-                        Text("清空", color = Color(0xFF7CFC9A), fontSize = 10.sp)
+                        Text(stringResource(R.string.ssh_log_clear), color = Color(0xFF7CFC9A), fontSize = 10.sp)
                     }
                 }
                 if (logOpen) {
                     debugLines.takeLast(12).forEach { Text("· $it", color = Color(0xFFB7FFD0), fontSize = 9.sp) }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = { vm.sendText("echo REMOTEBY_TEST\r") }) {
-                            Text("发送测试命令", color = Color(0xFFFFD27C), fontSize = 10.sp)
+                            Text(stringResource(R.string.ssh_send_test), color = Color(0xFFFFD27C), fontSize = 10.sp)
                         }
                         TextButton(onClick = { vm.sendKey("\r") }) {
-                            Text("仅发送回车", color = Color(0xFFFFD27C), fontSize = 10.sp)
+                            Text(stringResource(R.string.ssh_send_enter), color = Color(0xFFFFD27C), fontSize = 10.sp)
                         }
                     }
                 }
@@ -405,8 +427,8 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean) {
                     text = line,
                     color = Color(0xFFE6E6E6),
                     fontFamily = terminalFontFamily,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp
+                    fontSize = fontSp.sp,
+                    lineHeight = lineSp.sp
                 )
             }
         }
@@ -620,30 +642,31 @@ private fun TunnelTab(vm: SshViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                if (state == SshState.CONNECTED) "隧道随 SSH 连接运行" else "请先连接 SSH 再启用隧道",
+                stringResource(if (state == SshState.CONNECTED) R.string.tunnel_running else R.string.tunnel_need_connect),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
-            FilledTonalButton(onClick = { showAdd = true }) { Text("新增") }
+            FilledTonalButton(onClick = { showAdd = true }) { Text(stringResource(R.string.tunnel_add)) }
         }
 
         if (tunnels.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("暂无隧道，点击「新增」添加端口转发", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.tunnel_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(tunnels, key = { it.config.id }) { item ->
-                    val typeLabel = when (item.config.type) {
-                        TunnelType.LOCAL -> "本地转发"
-                        TunnelType.REMOTE -> "远程转发"
-                        TunnelType.DYNAMIC -> "动态 SOCKS"
-                    }
+                    val typeLabel = stringResource(when (item.config.type) {
+                        TunnelType.LOCAL -> R.string.tunnel_type_local
+                        TunnelType.REMOTE -> R.string.tunnel_type_remote
+                        TunnelType.DYNAMIC -> R.string.tunnel_type_dynamic
+                    })
+                    val boundPort = item.boundPort.ifZero(item.config.listenPort)
                     val detail = when (item.config.type) {
-                        TunnelType.DYNAMIC -> "127.0.0.1:${item.boundPort.ifZero(item.config.listenPort)} → SOCKS 代理"
-                        TunnelType.LOCAL -> "127.0.0.1:${item.boundPort.ifZero(item.config.listenPort)} → ${item.config.targetHost}:${item.config.targetPort}"
-                        TunnelType.REMOTE -> "远端 :${item.boundPort.ifZero(item.config.listenPort)} → ${item.config.targetHost}:${item.config.targetPort}"
+                        TunnelType.DYNAMIC -> "127.0.0.1:$boundPort → SOCKS"
+                        TunnelType.LOCAL -> "127.0.0.1:$boundPort → ${item.config.targetHost}:${item.config.targetPort}"
+                        TunnelType.REMOTE -> ":$boundPort → ${item.config.targetHost}:${item.config.targetPort}"
                     }
                     ListItem(
                         headlineContent = { Text(item.config.name.ifBlank { typeLabel }) },
@@ -651,9 +674,9 @@ private fun TunnelTab(vm: SshViewModel) {
                             Column {
                                 Text(detail, style = MaterialTheme.typography.bodySmall)
                                 if (item.error != null) {
-                                    Text("失败: ${item.error}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                    Text("${stringResource(R.string.tunnel_state_failed)}: ${item.error}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 } else if (item.active) {
-                                    Text("运行中", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                                    Text(stringResource(R.string.tunnel_state_running), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         },
@@ -671,7 +694,7 @@ private fun TunnelTab(vm: SshViewModel) {
                                     onCheckedChange = { vm.setTunnelEnabled(item.config.id, it) }
                                 )
                                 IconButton(onClick = { vm.removeTunnel(item.config.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "删除隧道")
+                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.tunnel_delete))
                                 }
                             }
                         }
@@ -692,37 +715,37 @@ private fun AddTunnelDialog(onDismiss: () -> Unit, onAdd: (TunnelConfig) -> Unit
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新增 SSH 隧道") },
+        title = { Text(stringResource(R.string.tunnel_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(TunnelType.LOCAL, TunnelType.REMOTE, TunnelType.DYNAMIC).forEach { t ->
-                        androidx.compose.material3.FilterChip(
+                        FilterChip(
                             selected = type == t,
                             onClick = { type = t },
-                            label = { Text(when (t) {
-                                TunnelType.LOCAL -> "本地"
-                                TunnelType.REMOTE -> "远程"
-                                TunnelType.DYNAMIC -> "SOCKS"
-                            }) }
+                            label = { Text(stringResource(when (t) {
+                                TunnelType.LOCAL -> R.string.tunnel_local
+                                TunnelType.REMOTE -> R.string.tunnel_full
+                                TunnelType.DYNAMIC -> R.string.tunnel_type_dynamic
+                            })) }
                         )
                     }
                 }
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("名称（可选）") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.tunnel_name)) }, singleLine = true)
                 OutlinedTextField(
                     value = listenPort, onValueChange = { listenPort = it },
-                    label = { Text(if (type == TunnelType.REMOTE) "远端监听端口" else "本地监听端口") }, singleLine = true
+                    label = { Text(stringResource(if (type == TunnelType.REMOTE) R.string.tunnel_listen_port_remote else R.string.tunnel_listen_port_local)) }, singleLine = true
                 )
                 if (type != TunnelType.DYNAMIC) {
-                    OutlinedTextField(value = targetHost, onValueChange = { targetHost = it }, label = { Text("目标主机") }, singleLine = true)
-                    OutlinedTextField(value = targetPort, onValueChange = { targetPort = it }, label = { Text("目标端口") }, singleLine = true)
+                    OutlinedTextField(value = targetHost, onValueChange = { targetHost = it }, label = { Text(stringResource(R.string.tunnel_target_host)) }, singleLine = true)
+                    OutlinedTextField(value = targetPort, onValueChange = { targetPort = it }, label = { Text(stringResource(R.string.tunnel_target_port)) }, singleLine = true)
                 }
                 Text(
-                    when (type) {
-                        TunnelType.LOCAL -> "访问手机本地端口即经 SSH 服务器访问目标主机"
-                        TunnelType.REMOTE -> "访问 SSH 服务器端口即反向访问手机侧目标"
-                        TunnelType.DYNAMIC -> "手机本地端口作为 SOCKS5 代理，流量经 SSH 服务器转发"
-                    },
+                    stringResource(when (type) {
+                        TunnelType.LOCAL -> R.string.tunnel_desc_local
+                        TunnelType.REMOTE -> R.string.tunnel_desc_remote
+                        TunnelType.DYNAMIC -> R.string.tunnel_desc_dynamic
+                    }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -741,9 +764,9 @@ private fun AddTunnelDialog(onDismiss: () -> Unit, onAdd: (TunnelConfig) -> Unit
                         name = name.trim()
                     ))
                 }
-            }) { Text("添加") }
+            }) { Text(stringResource(R.string.action_add)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }
 

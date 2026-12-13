@@ -42,11 +42,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.remoteby.app.R
 import com.remoteby.app.util.FrameCapture
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.ui.components.ImeBridge
@@ -76,7 +78,7 @@ fun RdpRoute(
     } else {
         Scaffold(topBar = { TopAppBar(title = { Text("RDP") }) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("连接配置不存在")
+                Text(stringResource(R.string.status_profile_missing))
             }
         }
     }
@@ -137,7 +139,7 @@ fun RdpScreen(
                     Column {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            message.ifBlank { "未连接" },
+                            message.ifBlank { stringResource(R.string.status_disconnected) },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -145,15 +147,15 @@ fun RdpScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "设置")
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_settings))
                     }
                     IconButton(onClick = { vm.disconnect(); onBack() }) {
-                        Icon(Icons.Default.PowerSettingsNew, contentDescription = "断开")
+                        Icon(Icons.Default.PowerSettingsNew, contentDescription = stringResource(R.string.action_disconnect))
                     }
                 }
             )
@@ -183,7 +185,7 @@ fun RdpScreen(
                         ) {
                             if (state == RdpState.CONNECTING) CircularProgressIndicator()
                             Text(
-                                message.ifBlank { "尚未连接" },
+                                message.ifBlank { stringResource(R.string.status_not_connected_yet) },
                                 color = Color.White,
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(top = 12.dp)
@@ -222,16 +224,16 @@ fun RdpScreen(
                 IconButton(onClick = { keyboardExpanded = !keyboardExpanded }) {
                     Icon(
                         if (keyboardExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                        contentDescription = if (keyboardExpanded) "折叠键盘" else "展开键盘"
+                        contentDescription = stringResource(if (keyboardExpanded) R.string.kb_fold else R.string.kb_expand)
                     )
                 }
                 IconButton(onClick = { ime.requestFocusAndShowKeyboard() }) {
-                    Icon(Icons.Default.Keyboard, contentDescription = "弹出输入法键盘")
+                    Icon(Icons.Default.Keyboard, contentDescription = stringResource(R.string.kb_popup))
                 }
                 IconButton(onClick = {
                     clipboard.getText()?.text?.takeIf { it.isNotEmpty() }?.let { vm.sendCutText(it) }
                 }) {
-                    Icon(Icons.Default.ContentPaste, contentDescription = "发送剪贴板到远端")
+                    Icon(Icons.Default.ContentPaste, contentDescription = stringResource(R.string.paste_to_remote))
                 }
                 IconButton(onClick = {
                     val name = FrameCapture.savePixels(
@@ -242,26 +244,26 @@ fun RdpScreen(
                     )
                     android.widget.Toast.makeText(
                         context,
-                        if (name != null) "已保存截图：$name" else "截图失败：尚无画面",
+                        if (name != null) context.getString(R.string.screenshot_saved, name) else context.getString(R.string.screenshot_failed),
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = "截图")
+                    Icon(Icons.Default.PhotoCamera, contentDescription = stringResource(R.string.screenshot))
                 }
                 androidx.compose.material3.FilterChip(
                     selected = showMouseMenu,
                     onClick = { showMouseMenu = !showMouseMenu; if (showMouseMenu) showShortcutMenu = false },
-                    label = { Text("鼠标") }
+                    label = { Text(stringResource(R.string.remote_mouse)) }
                 )
                 androidx.compose.material3.FilterChip(
                     selected = showShortcutMenu,
                     onClick = { showShortcutMenu = !showShortcutMenu; if (showShortcutMenu) showMouseMenu = false },
-                    label = { Text("快捷键") }
+                    label = { Text(stringResource(R.string.remote_shortcuts)) }
                 )
                 androidx.compose.material3.FilterChip(
                     selected = trackpadEnabled,
                     onClick = { trackpadEnabled = !trackpadEnabled },
-                    label = { Text("触摸板") }
+                    label = { Text(stringResource(R.string.remote_trackpad)) }
                 )
             }
 
@@ -340,8 +342,8 @@ private fun RdpKeyBar(vm: RdpViewModel, layout: String, onLayoutChange: (String)
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("布局:", style = MaterialTheme.typography.labelSmall)
-            listOf("simple" to "简洁", "full" to "完整").forEach { (id, label) ->
+            Text(stringResource(R.string.remote_layout_label), style = MaterialTheme.typography.labelSmall)
+            listOf("simple" to stringResource(R.string.layout_simple), "full" to stringResource(R.string.layout_full)).forEach { (id, label) ->
                 androidx.compose.material3.FilterChip(
                     selected = layout == id,
                     onClick = { if (layout != id) onLayoutChange(id) },
@@ -393,17 +395,17 @@ private fun RdpKeyBar(vm: RdpViewModel, layout: String, onLayoutChange: (String)
 @Composable
 private fun RdpMouseMenu(vm: RdpViewModel) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-        Text("鼠标（点击画面定位后使用）", style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.remote_mouse_hint), style = MaterialTheme.typography.labelMedium)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            com.remoteby.app.ui.components.VirtualKey("左键") { vm.mouseClick(1) }
-            com.remoteby.app.ui.components.VirtualKey("中键") { vm.mouseClick(2) }
-            com.remoteby.app.ui.components.VirtualKey("右键") { vm.mouseClick(4) }
-            com.remoteby.app.ui.components.VirtualKey("滚轮↑") { vm.mouseClick(8) }
-            com.remoteby.app.ui.components.VirtualKey("滚轮↓") { vm.mouseClick(16) }
-            com.remoteby.app.ui.components.VirtualKey("双击") { vm.mouseClick(1); vm.mouseClick(1) }
+            com.remoteby.app.ui.components.VirtualKey(stringResource(R.string.mouse_left)) { vm.mouseClick(1) }
+            com.remoteby.app.ui.components.VirtualKey(stringResource(R.string.mouse_middle)) { vm.mouseClick(2) }
+            com.remoteby.app.ui.components.VirtualKey(stringResource(R.string.mouse_right)) { vm.mouseClick(4) }
+            com.remoteby.app.ui.components.VirtualKey(stringResource(R.string.wheel_up)) { vm.mouseClick(8) }
+            com.remoteby.app.ui.components.VirtualKey(stringResource(R.string.wheel_down)) { vm.mouseClick(16) }
+            com.remoteby.app.ui.components.VirtualKey(stringResource(R.string.mouse_double)) { vm.mouseClick(1); vm.mouseClick(1) }
         }
     }
 }
@@ -412,7 +414,7 @@ private fun RdpMouseMenu(vm: RdpViewModel) {
 @Composable
 private fun RdpShortcutMenu(vm: RdpViewModel) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-        Text("组合快捷键", style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.remote_combo_keys), style = MaterialTheme.typography.labelMedium)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)

@@ -214,34 +214,34 @@ fun SettingsScreen(
             }
 
             // 日志与诊断
-            item { SectionLabel("日志与诊断") }
+            item { SectionLabel(stringResource(R.string.log_section)) }
             item {
                 ListItem(
-                    headlineContent = { Text("查看运行日志") },
-                    supportingContent = { Text("实时查看所有功能的运行记录") },
+                    headlineContent = { Text(stringResource(R.string.log_view)) },
+                    supportingContent = { Text(stringResource(R.string.log_view_desc)) },
                     leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
                     modifier = Modifier.clickable { showLogDialog = true }
                 )
             }
             item {
                 ListItem(
-                    headlineContent = { Text("导出日志") },
-                    supportingContent = { Text("分享日志文件用于问题排查") },
+                    headlineContent = { Text(stringResource(R.string.log_export)) },
+                    supportingContent = { Text(stringResource(R.string.log_export_desc)) },
                     leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
                     modifier = Modifier.clickable {
                         val intent = AppLogger.buildShareIntent(context)
                         if (intent != null) {
-                            context.startActivity(Intent.createChooser(intent, "导出日志"))
+                            context.startActivity(Intent.createChooser(intent, context.getString(R.string.log_export)))
                         } else {
-                            android.widget.Toast.makeText(context, "暂无日志", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, context.getString(R.string.log_no_logs), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                 )
             }
             item {
                 ListItem(
-                    headlineContent = { Text("清空日志") },
-                    supportingContent = { Text("删除全部已记录日志") },
+                    headlineContent = { Text(stringResource(R.string.log_clear)) },
+                    supportingContent = { Text(stringResource(R.string.log_clear_desc)) },
                     leadingContent = { Icon(Icons.Default.Delete, contentDescription = null) },
                     modifier = Modifier.clickable { showClearLogConfirm = true }
                 )
@@ -470,7 +470,7 @@ fun SettingsScreen(
             onDismiss = { showLogDialog = false },
             onExport = {
                 val intent = AppLogger.buildShareIntent(context)
-                if (intent != null) context.startActivity(Intent.createChooser(intent, "导出日志"))
+                if (intent != null) context.startActivity(Intent.createChooser(intent, context.getString(R.string.log_export)))
             },
             onClear = { showClearLogConfirm = true }
         )
@@ -480,17 +480,17 @@ fun SettingsScreen(
     if (showClearLogConfirm) {
         AlertDialog(
             onDismissRequest = { showClearLogConfirm = false },
-            title = { Text("清空日志") },
-            text = { Text("确定删除全部运行日志吗？此操作不可撤销。") },
+            title = { Text(stringResource(R.string.log_clear)) },
+            text = { Text(stringResource(R.string.log_clear_confirm)) },
             confirmButton = {
                 TextButton(onClick = {
                     AppLogger.clear()
                     showClearLogConfirm = false
-                    android.widget.Toast.makeText(context, "日志已清空", android.widget.Toast.LENGTH_SHORT).show()
-                }) { Text("清空") }
+                    android.widget.Toast.makeText(context, context.getString(R.string.log_cleared), android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.ssh_log_clear)) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearLogConfirm = false }) { Text("取消") }
+                TextButton(onClick = { showClearLogConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -505,7 +505,7 @@ private fun LogViewerDialog(
     val logs by AppLogger.logs.collectAsStateWithLifecycle()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("运行日志（${logs.size} 条）") },
+        title = { Text(stringResource(R.string.log_viewer_title, logs.size)) },
         text = {
             androidx.compose.foundation.lazy.LazyColumn(
                 modifier = Modifier
@@ -513,7 +513,7 @@ private fun LogViewerDialog(
                     .height(320.dp)
             ) {
                 if (logs.isEmpty()) {
-                    item { Text("暂无日志", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item { Text(stringResource(R.string.log_no_logs), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 } else {
                     items(logs.size) { i ->
                         Text(
@@ -527,9 +527,9 @@ private fun LogViewerDialog(
         },
         confirmButton = {
             Row {
-                TextButton(onClick = onClear) { Text("清空") }
-                TextButton(onClick = onExport) { Text("导出") }
-                TextButton(onClick = onDismiss) { Text("关闭") }
+                TextButton(onClick = onClear) { Text(stringResource(R.string.ssh_log_clear)) }
+                TextButton(onClick = onExport) { Text(stringResource(R.string.log_export_action)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.log_close)) }
             }
         }
     )

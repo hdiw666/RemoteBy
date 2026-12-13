@@ -42,10 +42,11 @@ object TerminalFonts {
     const val UBUNTU = "ubuntu_mono"
 
     /** 设置页展示用：标识 -> 显示名。 */
+    // 仅用于旧引用的兜底显示；实际设置页使用 stringResource 本地化，专有名词保留英文
     val options = listOf(
-        SYSTEM to "系统等宽",
+        SYSTEM to "System monospace",
         JETBRAINS to "JetBrains Mono Nerd Font",
-        MESLO to "Meslo Nerd Font（p10k 推荐）",
+        MESLO to "Meslo Nerd Font (p10k)",
         NOTO to "Noto Sans",
         UBUNTU to "Ubuntu Sans Mono"
     )

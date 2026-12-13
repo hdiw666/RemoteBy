@@ -1,8 +1,13 @@
 # 更新日志（Changelog）
 
-本项目版本变更记录。预编译 APK 下载地址：[GitHub releases/](https://github.com/hdiw666/RemoteBy/tree/main/releases) · [Gitee releases/](https://gitee.com/hdiw666/RemoteBy/tree/master/releases)
+本项目版本变更记录。预编译 APK 下载地址：[GitHub Releases](https://github.com/hdiw666/RemoteBy/releases) · [Gitee Releases 仓库](https://gitee.com/hdiw666/RemoteBy-Releases)（主仓库已不内嵌 APK）。
 
 ---
+
+## v1.4.5（versionCode 18）
+
+- **修复游戏串流设置页的日志入口误标**：串流设置中「查看运行日志」入口的标题误用了 SSH 诊断日志的文案（显示为"SSH 诊断日志"，点进去却是全局运行日志）。该入口与「高级 → 日志与诊断 → 查看运行日志」重复，已移除，串流设置页只保留画面缩放项。
+- **仓库瘦身**：主仓库历史中的预编译 APK 外迁至独立的 Gitee Releases 仓库，解决 Gitee 仓库容量超限问题；下载链接同步更新。
 
 ## v1.4.4（versionCode 17）
 

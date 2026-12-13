@@ -6,7 +6,7 @@
 
 ## 一句话定位
 
-Android 原生 Material 3 远程控制 App，手机端同时作为 **VNC 客户端 / RDP 客户端 / SSH+SFTP 终端 / Moonlight-Sunshine 游戏串流接收端**。当前版本 **v1.4.4（versionCode 17）**，GPL-3.0-or-later 开源。
+Android 原生 Material 3 远程控制 App，手机端同时作为 **VNC 客户端 / RDP 客户端 / SSH+SFTP 终端 / Moonlight-Sunshine 游戏串流接收端**。当前版本 **v1.4.5（versionCode 18）**，GPL-3.0-or-later 开源。
 
 ## 接手前必须知道的 5 件事
 
@@ -28,7 +28,7 @@ app/build/outputs/apk/v7a/debug/app-v7a-debug.apk
 app/build/outputs/apk/universal/debug/app-universal-debug.apk
 
 # 签名验证（SHA-256 应为 80def17f...）
-/opt/android-sdk/build-tools/35.0.0/apksigner verify --print-certs releases/RemoteBy-v1.4.4-arm64-v8a.apk
+/opt/android-sdk/build-tools/35.0.0/apksigner verify --print-certs releases/RemoteBy-v1.4.5-arm64-v8a.apk
 ```
 
 ## 技术栈速查

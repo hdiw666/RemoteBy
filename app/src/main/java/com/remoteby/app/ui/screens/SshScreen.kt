@@ -606,9 +606,11 @@ private fun TerminalTab(vm: SshViewModel, fontId: String, debugLog: Boolean, wid
     val paneW = paneWidthDp ?: screenWidthDp.toFloat()
     val effectiveWidthDp = paneW * (widthPercent / 100f)
     val actualCols by vm.termCols.collectAsStateWithLifecycle()
-    // 用与目标宽度一致的列数（displayCols）反推字号，保证一行恰好铺满内容区不折行；
-    // displayCols<=0 时回退到 PTY 实际列数（普通模式/未传值场景）。
-    val colsForFont = if (displayCols > 0) displayCols.coerceIn(12, 240) else actualCols
+    // 字号必须用 emulator 网格的「真实列数」反推，才能与 lines 每行字符数严格一致。
+    // 切宽度占比/字号比例时 displayCols 会即时变化，但 emulator 网格经 LaunchedEffect 延迟一帧更新；
+    // 若用 displayCols 反推字号，那一帧内「旧字符数 × 新字宽」对不上容器宽度 → 折行错乱/重叠。
+    // 用 actualCols（随网格同步）则一行 N 字符 × 字宽恒等于内容区宽度，切比例时也不会错乱。
+    val colsForFont = actualCols.coerceIn(12, 240)
     val fontSp = ((effectiveWidthDp - 16f) / colsForFont / 0.6f).coerceIn(6f, 40f)
     val lineSp = fontSp * 1.2f
 

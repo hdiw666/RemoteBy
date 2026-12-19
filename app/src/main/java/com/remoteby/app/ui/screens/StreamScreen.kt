@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -54,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +74,7 @@ import com.remoteby.app.R
 import com.remoteby.app.data.ConnectionProfile
 import com.remoteby.app.data.GameKeyConfig
 import com.remoteby.app.data.GameKeyPresets
+import com.remoteby.app.input.PhysicalInputManager
 import com.remoteby.app.stream.SimpleVideoRenderer
 import com.remoteby.app.stream.StreamManager
 import com.remoteby.app.ui.components.GameKeyPad
@@ -99,6 +104,8 @@ fun StreamRoute(
 
     val connections by repository.connections.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by repository.settings.collectAsStateWithLifecycle(initialValue = com.remoteby.app.data.AppSettings())
+    val recentApps by repository.recentStreamApps.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val recentForThis = recentApps[profileId]
     val viewScaleMode = settings.viewScaleMode
     val gameKeyConfig = remember(settings.gameKeyConfigJson) { GameKeyPresets.parse(settings.gameKeyConfigJson) }
     var gameKeysVisible by remember(settings.gameKeysVisible) { mutableStateOf(settings.gameKeysVisible) }
@@ -128,9 +135,43 @@ fun StreamRoute(
     val textConnected = stringResource(R.string.stream_connected)
     val textFailed = stringResource(R.string.stream_failed)
 
+    // 启动某个应用：记录为最近游戏，再进入串流
+    fun launchApp(app: NvApp) {
+        scope.launch { repository.setRecentStreamApp(profileId, app.appId, app.appName) }
+        phase = Phase.STREAMING
+        startStreamLoop(manager, scope, profile, app, quality, viewScaleMode,
+            maxFps = settings.streamFps, maxBitrateKbps = settings.streamBitrateKbps,
+            onStage = { statusText = textStage.format(it) },
+            onConnected = { statusText = textConnected },
+            onError = { msg ->
+                error = msg
+                AppLogger.e("STREAM", msg)
+            },
+            onTerminated = { code ->
+                if (code != 0) error = textFailed.format(code.toString())
+                phase = Phase.SELECT_APP
+            }
+        )
+    }
+
     // 关闭页面时断开串流
     DisposableEffect(Unit) {
         onDispose { manager.stopStream() }
+    }
+
+    // 实体输入 sink：仅在串流阶段注册，配对/选应用阶段不吞按键
+    val physicalSink = remember(manager) {
+        object : PhysicalInputManager.Sink {
+            override fun onKey(keyCode: Int, down: Boolean, evdev: Short?, modifier: Byte): Boolean =
+                manager.sendPhysicalKey(down, evdev, modifier)
+            override fun onPadButton(bit: Int, down: Boolean): Boolean = manager.setPadButton(bit, down)
+            override fun onPadStick(stickIndex: Int, x: Float, y: Float): Boolean = manager.setPadStick(stickIndex, x, y)
+            override fun onPadTrigger(left: Float, right: Float): Boolean = manager.setPadTrigger(left, right)
+        }
+    }
+    DisposableEffect(phase) {
+        if (phase == Phase.STREAMING) PhysicalInputManager.registerSink(physicalSink)
+        onDispose { PhysicalInputManager.unregisterSink(physicalSink) }
     }
 
     // 加载主机信息
@@ -205,24 +246,8 @@ fun StreamRoute(
                 apps = apps,
                 quality = quality,
                 onQualityChange = { quality = it },
-                onPick = { app ->
-                    phase = Phase.STREAMING
-                    startStreamLoop(manager, scope, profile, app, quality, viewScaleMode,
-                        maxFps = settings.streamFps, maxBitrateKbps = settings.streamBitrateKbps,
-                        onStage = { statusText = textStage.format(it) },
-                        onConnected = { statusText = textConnected },
-                        onError = { msg ->
-                            error = msg
-                            AppLogger.e("STREAM", msg)
-                        },
-                        onTerminated = { code ->
-                            if (code != 0) {
-                                error = textFailed.format(code.toString())
-                            }
-                            phase = Phase.SELECT_APP
-                        }
-                    )
-                }
+                recent = recentForThis,
+                onPick = { app -> launchApp(app) }
             )
 
             Phase.STREAMING -> StreamingView(
@@ -236,6 +261,7 @@ fun StreamRoute(
                 },
                 floatingBallEnabled = settings.streamFloatingBall,
                 debugLog = settings.streamDebugLog,
+                physicalDebug = settings.physicalDebugOverlay,
                 onDisconnect = {
                     manager.stopStream()
                     phase = Phase.SELECT_APP
@@ -298,9 +324,34 @@ private fun AppSelector(
     apps: List<NvApp>,
     quality: StreamManager.Quality,
     onQualityChange: (StreamManager.Quality) -> Unit,
+    recent: com.remoteby.app.data.RecentStreamApp?,
     onPick: (NvApp) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        // 最近游戏一键进入：优先用应用列表里 id 匹配的对象（含 HDR 能力），否则用缓存构造
+        if (recent != null) {
+            val matched = apps.firstOrNull { it.appId == recent.appId }
+            androidx.compose.material3.ElevatedCard(
+                onClick = { onPick(matched ?: NvApp(recent.appName, recent.appId, false)) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.stream_recent_label), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                        Text(recent.appName, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null,
+                        modifier = Modifier.size(18.dp).rotate(180f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
         Text(stringResource(R.string.stream_quality), style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = quality == StreamManager.Quality.LOW,
@@ -346,9 +397,14 @@ private fun StreamingView(
     onSetKeysVisible: (Boolean) -> Unit,
     floatingBallEnabled: Boolean,
     debugLog: Boolean = false,
+    physicalDebug: Boolean = false,
     onDisconnect: () -> Unit
 ) {
     var ballExpanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    LaunchedEffect(physicalDebug) {
+        if (physicalDebug) PhysicalInputManager.refreshDevices(context)
+    }
 
     // Surface 写入全局持有者，供已启动的解码器读取
     DisposableEffect(Unit) {
@@ -412,6 +468,10 @@ private fun StreamingView(
             tagPrefix = "STREAM",
             modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
         )
+
+        if (physicalDebug) {
+            PhysicalInputOverlay(modifier = Modifier.align(Alignment.TopCenter).padding(10.dp))
+        }
 
         // 自定义游戏键位：显隐由悬浮球控制
         if (keysVisible) {
@@ -482,6 +542,55 @@ private fun StreamingView(
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
             ) {
                 Text(stringResource(R.string.stream_disconnect), color = Color(0xFFFF8A80))
+            }
+        }
+    }
+}
+
+/**
+ * 实体输入自检浮层：显示已识别设备与最近按键/轴事件。
+ * 无设备用户可据此确认"系统是否识别到外设"；有设备后按键即在此回显，
+ * 一眼判断是没识别到设备，还是映射没打通。
+ */
+@Composable
+private fun PhysicalInputOverlay(modifier: Modifier = Modifier) {
+    val devices by PhysicalInputManager.devices.collectAsStateWithLifecycle(initialValue = emptyList())
+    val echoes by PhysicalInputManager.echoes.collectAsStateWithLifecycle(initialValue = emptyList())
+    val recent = remember(echoes) { echoes.takeLast(6).asReversed() }
+    Column(
+        modifier = modifier
+            .background(Color(0xCC000000), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .widthIn(max = 260.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            stringResource(R.string.physical_overlay_title, devices.size),
+            color = Color(0xFF9E9E9E), style = MaterialTheme.typography.labelSmall
+        )
+        if (devices.isEmpty()) {
+            Text(stringResource(R.string.physical_overlay_no_device), color = Color(0xFFFFCC80), style = MaterialTheme.typography.labelSmall)
+        } else {
+            devices.forEach { d ->
+                val tags = buildList {
+                    if (d.gamepad) add(stringResource(R.string.physical_tag_pad))
+                    if (d.keyboard) add(stringResource(R.string.physical_tag_keyboard))
+                }.joinToString("/")
+                Text("• ${d.name} [$tags]", color = Color(0xFFDDDDDD), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
+        if (recent.isNotEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            recent.forEach { e ->
+                val color = when (e.source) {
+                    "PAD" -> Color(0xFF80D8FF)
+                    "KEY" -> Color(0xFFB9F6CA)
+                    else -> Color(0xFFFFF59D)
+                }
+                Text(
+                    "${e.source} ${e.name} ${e.detail}",
+                    color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1
+                )
             }
         }
     }

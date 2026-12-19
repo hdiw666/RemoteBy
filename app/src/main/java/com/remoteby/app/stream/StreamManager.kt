@@ -78,6 +78,20 @@ class StreamManager(private val context: Context) {
     private val wasdHeld = mutableSetOf<Short>()
     private val wasdLock = Any()
 
+    /**
+     * 手柄完整状态。Moonlight 的 sendMultiControllerInput 每次调用都会用传入值
+     * 覆盖整只手柄状态，因此按键/摇杆/扳机必须合成同一份状态再发送，
+     * 否则后发的事件会把先前的按键清掉（例如按着 A 推摇杆时 A 被松开）。
+     */
+    private val padLock = Any()
+    private var padButtons = 0
+    private var padLT = 0
+    private var padRT = 0
+    private var padLX: Short = 0
+    private var padLY: Short = 0
+    private var padRX: Short = 0
+    private var padRY: Short = 0
+
     /** 当前连接是否在进行中 */
     fun isConnected(): Boolean = connection != null
 
@@ -288,6 +302,7 @@ class StreamManager(private val context: Context) {
             wasdHeld.forEach { sendKey(it, KEY_UP, 0) }
             wasdHeld.clear()
         }
+        resetPadState()
         try { MoonBridge.cleanupBridge() } catch (_: Throwable) {}
     }
 
@@ -350,17 +365,72 @@ class StreamManager(private val context: Context) {
      */
     fun sendStick(stickIndex: Int, x: Float, y: Float) {
         if (!gamepadRegistered) registerGamepad()
-        val vx = (x.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-        val vy = (-y.coerceIn(-1f, 1f) * 32767f).toInt().toShort() // 协议 Y 轴向上为正
-        try {
+        synchronized(padLock) {
             if (stickIndex == 1) {
-                MoonBridge.sendMultiControllerInput(0, 1, 0, 0, 0, 0, 0, vx, vy)
+                padRX = (x.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                padRY = (-y.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
             } else {
-                MoonBridge.sendMultiControllerInput(0, 1, 0, 0, 0, vx, vy, 0, 0)
+                padLX = (x.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                padLY = (-y.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
             }
-        } catch (t: Throwable) {
-            AppLogger.w(TAG, "发送摇杆轴失败: ${t.message}")
+            flushPadLocked()
         }
+    }
+
+    /** 一次性下发当前完整手柄状态。调用方需持有 padLock。 */
+    private fun flushPadLocked() {
+        try {
+            MoonBridge.sendMultiControllerInput(0, 1, padButtons, padLT.toByte(), padRT.toByte(),
+                padLX, padLY, padRX, padRY)
+        } catch (t: Throwable) {
+            AppLogger.w(TAG, "发送手柄状态失败: ${t.message}")
+        }
+    }
+
+    private fun resetPadState() {
+        synchronized(padLock) {
+            padButtons = 0; padLT = 0; padRT = 0
+            padLX = 0; padLY = 0; padRX = 0; padRY = 0
+        }
+    }
+
+    // ===== 实体手柄/键盘输入（由 PhysicalInputManager 路由） =====
+
+    /** 实体按键：按下置位、抬起清位，然后连同当前摇杆/扳机一起下发。 */
+    fun setPadButton(bit: Int, down: Boolean): Boolean {
+        if (!isConnected()) return false
+        if (!gamepadRegistered) registerGamepad()
+        synchronized(padLock) {
+            padButtons = if (down) (padButtons or bit) else (padButtons and bit.inv())
+            flushPadLocked()
+        }
+        return true
+    }
+
+    /** 实体摇杆：更新对应轴，保留其它键位状态。 */
+    fun setPadStick(stickIndex: Int, x: Float, y: Float): Boolean {
+        if (!isConnected()) return false
+        sendStick(stickIndex, x, y)
+        return true
+    }
+
+    /** 实体扳机：0..1 映射到 0..255。 */
+    fun setPadTrigger(left: Float, right: Float): Boolean {
+        if (!isConnected()) return false
+        if (!gamepadRegistered) registerGamepad()
+        synchronized(padLock) {
+            padLT = (left.coerceIn(0f, 1f) * 255f).toInt()
+            padRT = (right.coerceIn(0f, 1f) * 255f).toInt()
+            flushPadLocked()
+        }
+        return true
+    }
+
+    /** 实体键盘：evdev 扫描码 + 修饰键，按下/抬起。 */
+    fun sendPhysicalKey(down: Boolean, evdev: Short?, modifier: Byte): Boolean {
+        if (!isConnected() || evdev == null) return false
+        sendKey(evdev, if (down) KEY_DOWN else KEY_UP, modifier)
+        return true
     }
 
     /**

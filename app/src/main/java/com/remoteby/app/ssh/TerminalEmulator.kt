@@ -53,7 +53,7 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
     private var current = TerminalStyle()
 
     private val parser = StringBuilder()
-    private var escapeState = 0 // 0=普通 1=见到ESC 2=CSI 3=OSC/DCS 字符串 4=字符串内见到 ESC 等待 ST
+    private var escapeState = 0 // 0=普通 1=见到ESC 2=CSI 3=OSC/DCS 字符串 4=字符串内见到 ESC 等待 ST 5=字符集选择(ESC ( X)吞掉下一字节
 
     // UTF-8 增量解码状态
     private val utf8Buf = ByteArray(4)
@@ -104,7 +104,17 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
             0 -> when (b) {
                 27 -> { escapeState = 1; parser.clear() }
                 13 -> cursorX = 0                                              // CR
-                10 -> { cursorX = 0; cursorY = (cursorY + 1).coerceAtMost(bufferRows - 1) } // LF（终端换行含回车）
+                // LF（终端换行含回车）：到缓冲区底部时必须上滚一行，否则光标卡死在最后一行，
+                // 后续所有输出覆盖同一行——这正是 fastfetch/多行命令「显示不全/错乱」的根因。
+                10 -> {
+                    cursorX = 0
+                    if (cursorY >= bufferRows - 1) {
+                        scrollUp()
+                        cursorY = bufferRows - 1
+                    } else {
+                        cursorY++
+                    }
+                }
                 8 -> cursorX = (cursorX - 1).coerceAtLeast(0)                  // BS
                 9 -> cursorX = (((cursorX / 8) + 1) * 8).coerceAtMost(cols - 1) // TAB
                 7 -> Unit                                                      // BEL 忽略
@@ -116,6 +126,11 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
                 ']'.code, 'P'.code, 'X'.code, '^'.code, '_'.code -> {
                     // OSC / DCS / SOS / PM / APC：整段吞掉，直到 BEL 或 ST(ESC \)
                     escapeState = 3; parser.clear()
+                }
+                // 字符集选择 ESC ( X / ESC ) X / ESC * X / ESC + X：吞掉紧跟的 1 个字节，
+                // 否则该字节（如 ESC(B 的 'B'）会被当普通字符显示成乱码。
+                '('.code, ')'.code, '*'.code, '+'.code, '-'.code, '.'.code, '/'.code -> {
+                    escapeState = 5
                 }
                 else -> escapeState = 0 // 其它 ESC 序列（如 ESC c/7/8）忽略其参数字节
             }
@@ -140,6 +155,8 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
                 if (b == '\\'.code) escapeState = 0     // ST (ESC \) 终止
                 else escapeState = 3                    // 非 ST，继续按字符串丢弃
             }
+
+            5 -> escapeState = 0 // 字符集选择的第 2 字节，直接丢弃
         }
     }
 
@@ -279,28 +296,67 @@ class TerminalEmulator(private var cols: Int = 64, private var rows: Int = 32) {
     }
 
     /**
-     * 运行时改变终端网格尺寸（用户调节字号比例 / 显示行数时调用），尽量保留已有内容：
-     * 列数按新宽度截断/补空格；行数变化时只改可见窗口大小，历史缓冲原样保留。光标夹到可见窗口内。
+     * 运行时改变终端网格尺寸（用户调节字号比例 / 画面宽度占比 / 显示行数时调用）。
+     *
+     * 采用真正的 reflow（换行重排）：把旧缓冲区的内容按新列数重新流式填充，
+     * 而不是简单截断/补空格。这样切窄时历史长行会折到下一行而非丢失，切宽时相邻行会合并，
+     * 与 xterm/kitty 等终端 resize 行为一致，避免「切宽度占比后内容错乱/丢失」。
+     * 每个字符连同其样式一起搬运，保留颜色/粗体/反显等属性。
+     *
+     * 光标按其在内容流中的线性位置映射到新网格，夹到可见窗口内。
      */
     fun resize(newCols: Int, newRows: Int) {
         val safeRows = newRows.coerceIn(MIN_ROWS, MAX_ROWS)
         if (newCols == cols && safeRows == rows) return
         val old = cells
-        val oldBufferRows = old.size
-        val oldCols = if (old.isNotEmpty()) old[0].size else cols
+
+        // 只取从首个非空行起的旧内容，减少无关空行参与 reflow。
+        var first = 0
+        while (first < old.size && old[first].all { it.char == ' ' }) first++
+        // 收集非空内容行（每行去掉尾部空格），保留每格样式。
+        val contentRows = old.copyOfRange(first, old.size).map { row ->
+            var last = row.lastIndex
+            while (last >= 0 && row[last].char == ' ') last--
+            if (last < 0) emptyList() else row.take(last + 1)
+        }
+
         cols = newCols
         rows = safeRows
-        // 按缓冲区尾部对齐重建：保留最近的内容，列数截断/补空格。
-        val keepRows = minOf(oldBufferRows, bufferRows)
-        cells = Array(bufferRows) { r ->
-            val srcIdx = oldBufferRows - keepRows + r
-            Array(cols) { c ->
-                if (srcIdx in 0 until oldBufferRows && c < oldCols) old[srcIdx][c]
-                else TerminalCell(' ', TerminalStyle())
-            }
+        // 按新列数流式重排：每个旧行是独立逻辑行，占满新列后换行；行尾补空格对齐。
+        val reflowed = ArrayList<Array<TerminalCell>>(bufferRows)
+        var cur = Array(cols) { TerminalCell(' ', TerminalStyle()) }
+        var cx = 0
+        fun flushRow() {
+            reflowed.add(cur)
+            cur = Array(cols) { TerminalCell(' ', TerminalStyle()) }
+            cx = 0
         }
-        cursorX = cursorX.coerceIn(0, cols - 1)
-        cursorY = cursorY.coerceIn(viewTop, bufferRows - 1)
+        for (row in contentRows) {
+            if (row.isEmpty()) { flushRow(); continue }
+            for (cell in row) {
+                if (cx >= cols) flushRow()
+                cur[cx] = cell
+                cx++
+            }
+            flushRow() // 每个逻辑行结束后另起一行（保留命令行/输出的独立行结构）
+        }
+        if (cx > 0) flushRow()
+
+        // 对齐到缓冲区尾部：丢弃最早的历史，只保留最近 bufferRows 行。
+        val keep = minOf(reflowed.size, bufferRows)
+        cells = Array(bufferRows) { r ->
+            if (r < bufferRows - keep) Array(cols) { TerminalCell(' ', TerminalStyle()) }
+            else reflowed[reflowed.size - keep + (r - (bufferRows - keep))]
+        }
+        // 光标定位到重排后最后一行的行尾（用户正在输入的行保持在底部可见区）。
+        // 最后一行是循环末尾 flushRow 产生的空行，其上一行才是真实内容末行。
+        val lastRowIdx = (bufferRows - 1).coerceAtLeast(viewTop)
+        cursorY = lastRowIdx
+        // 末行内容宽度
+        val lastRow = cells[lastRowIdx]
+        var lw = 0
+        while (lw < lastRow.size && lastRow[lw].char != ' ') lw++
+        cursorX = lw.coerceIn(0, cols - 1)
     }
 
     private fun blankRow(): Array<TerminalCell> = Array(cols) { TerminalCell(' ', TerminalStyle()) }

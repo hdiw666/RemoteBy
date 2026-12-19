@@ -422,9 +422,9 @@
     <string name="about_dialog_section_rdp">远程桌面 · RDP</string>
     <string name="about_dialog_rdp">基于 FreeRDP 2.x native 内核，支持 NLA/TLS 认证、图形管道、鼠标键盘输入与虚拟键盘，连接管理与其它协议统一。</string>
     <string name="about_dialog_section_ssh">SSH 终端 / SFTP</string>
-    <string name="about_dialog_ssh">JSch 交互式 Shell，支持 24 位真彩色、内置 Nerd Font 完美显示 p10k 图标、Termux 风格虚拟键、多标签与分屏；SFTP 支持目录浏览/上传/下载/删除；并提供本地/远程转发与 SOCKS5 动态代理隧道。</string>
+    <string name="about_dialog_ssh">JSch 交互式 Shell，支持 24 位真彩色、内置 Nerd Font 完美显示 p10k 图标、Termux 风格虚拟键、多标签与分屏；SFTP 支持目录浏览/上传/下载/删除；并提供本地/远程转发与 SOCKS5 动态代理隧道。还可把手机作为 MCP 服务端，让 AI 客户端执行 SSH 命令与管理文件。</string>
     <string name="about_dialog_section_stream">游戏串流</string>
-    <string name="about_dialog_stream">基于 Moonlight/Sunshine，支持自定义虚拟按键与可视化拖拽编辑、物理按键录制、WASD 摇杆、悬浮球；可设帧率/码率上限以适配低性能设备。</string>
+    <string name="about_dialog_stream">基于 Moonlight/Sunshine，支持自定义虚拟按键与可视化拖拽编辑、物理按键录制、WASD 摇杆、悬浮球；支持 OTG/蓝牙实体手柄（摇杆/扳机/按键）与实体键盘直连，并带设备自检与实时事件回显；可设帧率/码率上限以适配低性能设备。</string>
     <string name="about_dialog_section_features">通用特性</string>
     <string name="about_dialog_features">三套界面主题（MD3 / 流畅 / 经典安卓）、动态取色、深浅模式、手机/平板自适应布局、中英双语、开发者日志与诊断。数据全部保存在本机 DataStore，不上传云端。</string>
     <string name="about_dialog_license">开源许可：GPL-3.0-or-later（含 AVNC、moonlight-common-c 等 GPLv3 组件）</string>
@@ -441,4 +441,61 @@
     <string name="settings_terminal_rows">显示行数</string>
     <string name="settings_terminal_rows_value">%1$d 行</string>
     <string name="settings_terminal_rows_hint">一次在屏幕上保留的行数。调大可完整显示 fastfetch 等多行输出（可上滚查看历史），但行越多滚动越久；修改后即时生效，已连接会话无需重连。</string>
+
+    <!-- 实体手柄与键盘适配 -->
+    <string name="settings_physical_input">实体输入设备</string>
+    <string name="settings_physical_input_desc">检测并自检 OTG / 蓝牙手柄与键盘，点击进入</string>
+    <string name="settings_physical_keyboard">实体键盘</string>
+    <string name="settings_physical_keyboard_desc">串流时把物理键盘按键映射为远端按键（支持组合键）</string>
+    <string name="settings_physical_gamepad">实体手柄</string>
+    <string name="settings_physical_gamepad_desc">串流时把 OTG / 蓝牙手柄映射为虚拟 Xbox 手柄</string>
+    <string name="settings_physical_overlay">实体输入自检浮层</string>
+    <string name="settings_physical_overlay_desc">在串流画面顶部显示已识别设备与实时按键/轴事件</string>
+    <string name="physical_overlay_title">实体输入 · %1$d 设备</string>
+    <string name="physical_overlay_no_device">未检测到外设</string>
+    <string name="physical_tag_pad">手柄</string>
+    <string name="physical_tag_keyboard">键盘</string>
+    <string name="physical_dialog_title">实体输入自检</string>
+    <string name="physical_dialog_intro">连接手柄或键盘后，下方设备列表与事件会实时刷新。按键若在此回显，说明系统已识别；进入串流后再按，即可确认是否成功下发到远端。没有设备时也可点"注入测试"验证映射链路。</string>
+    <string name="physical_dialog_devices">已识别设备（%1$d）</string>
+    <string name="physical_dialog_no_device">未检测到手柄/键盘。请用 OTG 转接或蓝牙连接后再打开此窗口。</string>
+    <string name="physical_dialog_events">最近事件</string>
+    <string name="physical_dialog_no_event">暂无事件，试着按一下键盘或手柄。</string>
+    <string name="physical_dialog_test">注入测试</string>
+    <string name="stream_recent_label">上次游玩 · 点击继续</string>
+
+    <!-- SSH MCP 服务 -->
+    <string name="settings_mcp">SSH MCP 服务</string>
+    <string name="settings_mcp_desc">把手机变成 MCP 服务端，让 AI 客户端执行 SSH 命令与管理文件</string>
+    <string name="mcp_dialog_title">SSH MCP 服务</string>
+    <string name="mcp_enable">启用服务</string>
+    <string name="mcp_enable_desc">常驻后台，局域网内 AI 客户端可连接</string>
+    <string name="mcp_server_url">访问地址</string>
+    <string name="mcp_token">访问令牌（Bearer Token）</string>
+    <string name="mcp_token_hint">客户端连接时必须在 Authorization 头带上此令牌</string>
+    <string name="mcp_port">监听端口</string>
+    <string name="mcp_status_running">服务运行中</string>
+    <string name="mcp_status_stopped">服务已停止</string>
+    <string name="mcp_status_sessions">已连接会话：%1$d</string>
+    <string name="mcp_start">启动服务</string>
+    <string name="mcp_stop">停止服务</string>
+    <string name="mcp_copy_url">复制地址</string>
+    <string name="mcp_copy_token">复制令牌</string>
+    <string name="mcp_regenerate_token">重新生成令牌</string>
+    <string name="mcp_copied">已复制到剪贴板</string>
+    <string name="mcp_client_config">客户端配置（Streamable HTTP）</string>
+    <string name="mcp_client_config_hint">把下面 JSON 加入 Claude Desktop / Cursor 的 MCP 配置，替换其中的令牌与地址</string>
+    <string name="mcp_tools_title">可用工具</string>
+    <string name="mcp_tools_hint">SSH 执行：ssh_list_profiles / ssh_connect / ssh_exec / ssh_disconnect；SFTP：sftp_list / read / write / mkdir / delete / rename；会话：ssh_list_sessions</string>
+    <string name="mcp_security_note">安全提示：服务仅监听局域网，令牌泄露等同于远程主机访问权。请勿在公共网络开启，用完及时停止。</string>
+    <string name="mcp_notification_channel">SSH MCP 服务</string>
+    <string name="mcp_notification_channel_desc">MCP 服务常驻通知</string>
+    <string name="mcp_notification_title">SSH MCP 服务运行中</string>
+    <string name="mcp_notification_text">局域网 AI 客户端可通过端口 %1$d 连接</string>
+    <string name="mcp_notification_stop">停止服务</string>
+    <string name="mcp_no_profiles">尚未保存任何 SSH 连接，请先在首页添加 SSH 连接</string>
+    <string name="mcp_sessions_title">活动会话</string>
+    <string name="mcp_sessions_empty">暂无活动会话</string>
+    <string name="mcp_disconnect_all">断开全部会话</string>
+    <string name="mcp_config_template">{&#10;  "mcpServers": {&#10;    "remoteby": {&#10;      "url": "http://HOSTPORT/mcp",&#10;      "headers": { "Authorization": "Bearer TOKEN_PLACEHOLDER" }&#10;    }&#10;  }&#10;}</string>
 </resources>

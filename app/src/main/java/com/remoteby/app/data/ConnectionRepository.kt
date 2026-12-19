@@ -21,6 +21,14 @@ import kotlinx.serialization.json.Json
 
 private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = "remoteby")
 
+/** 某台串流主机最近一次启动的游戏/应用，用于"快速打开"。 */
+@kotlinx.serialization.Serializable
+data class RecentStreamApp(
+    val appId: Int,
+    val appName: String,
+    val usedAt: Long = System.currentTimeMillis()
+)
+
 data class AppSettings(
     val darkMode: Boolean? = null,   // null = 跟随系统
     val themeStyle: String = "md3",  // 界面风格：md3=默认 / fluid=流畅(小圆角高对比) / classic=经典安卓(低版本风格)
@@ -55,13 +63,20 @@ data class AppSettings(
     val streamDebugLog: Boolean = false,   // 串流会话日志浮层
     val gameKeyConfigJson: String = "",    // 串流游戏键位配置（JSON，空=默认 Xbox 预设）
     val gameKeysVisible: Boolean = true,   // 串流界面是否显示自定义游戏键位
-    val streamFloatingBall: Boolean = true // 串流悬浮球（键位显隐/断开）
+    val streamFloatingBall: Boolean = true, // 串流悬浮球（键位显隐/断开）
+    val physicalKeyboard: Boolean = false, // 实体键盘：串流时把物理按键映射为远端按键
+    val physicalGamepad: Boolean = false,  // 实体手柄：串流时把 OTG/蓝牙手柄映射为虚拟手柄
+    val physicalDebugOverlay: Boolean = false, // 实体输入自检浮层（串流画面显示实时事件）
+    val mcpEnabled: Boolean = false,       // SSH MCP 服务开关
+    val mcpPort: Int = 8080,               // SSH MCP 服务监听端口
+    val mcpToken: String = ""              // SSH MCP 服务 Bearer Token（空则首次自动生成）
 )
 
 class ConnectionRepository(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val profilesKey = stringPreferencesKey("profiles_json")
+    private val recentStreamAppsKey = stringPreferencesKey("recent_stream_apps_json")
     private val lastVncKey = stringPreferencesKey("last_vnc_id")
     private val lastSshKey = stringPreferencesKey("last_ssh_id")
     private val darkModeKey = booleanPreferencesKey("dark_mode")
@@ -97,6 +112,12 @@ class ConnectionRepository(private val context: Context) {
     private val gameKeyConfigKey = stringPreferencesKey("game_key_config_json")
     private val gameKeysVisibleKey = booleanPreferencesKey("game_keys_visible")
     private val streamFloatingBallKey = booleanPreferencesKey("stream_floating_ball")
+    private val physicalKeyboardKey = booleanPreferencesKey("physical_keyboard")
+    private val physicalGamepadKey = booleanPreferencesKey("physical_gamepad")
+    private val physicalDebugOverlayKey = booleanPreferencesKey("physical_debug_overlay")
+    private val mcpEnabledKey = booleanPreferencesKey("mcp_enabled")
+    private val mcpPortKey = intPreferencesKey("mcp_port")
+    private val mcpTokenKey = stringPreferencesKey("mcp_token")
     // 字体默认值迁移标记：老版本用户默认值为 system（无 Nerd 字形，p10k 显示方框），升级后一次性迁到 meslo_nf。
     private val terminalFontMigratedKey = booleanPreferencesKey("terminal_font_migrated_v2")
     private val migrateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -158,8 +179,32 @@ class ConnectionRepository(private val context: Context) {
             streamDebugLog = prefs[streamDebugLogKey] ?: false,
             gameKeyConfigJson = prefs[gameKeyConfigKey] ?: "",
             gameKeysVisible = prefs[gameKeysVisibleKey] ?: true,
-            streamFloatingBall = prefs[streamFloatingBallKey] ?: true
+            streamFloatingBall = prefs[streamFloatingBallKey] ?: true,
+            physicalKeyboard = prefs[physicalKeyboardKey] ?: false,
+            physicalGamepad = prefs[physicalGamepadKey] ?: false,
+            physicalDebugOverlay = prefs[physicalDebugOverlayKey] ?: false,
+            mcpEnabled = prefs[mcpEnabledKey] ?: false,
+            mcpPort = (prefs[mcpPortKey] ?: 8080).coerceIn(1024, 65535),
+            mcpToken = prefs[mcpTokenKey] ?: ""
         )
+    }
+
+    /** 每台串流主机最近打开的游戏：profileId -> RecentStreamApp。 */
+    val recentStreamApps: Flow<Map<String, RecentStreamApp>> = context.appDataStore.data.map { prefs ->
+        runCatching {
+            json.decodeFromString<Map<String, RecentStreamApp>>(prefs[recentStreamAppsKey] ?: "{}")
+        }.getOrDefault(emptyMap())
+    }
+
+    /** 记录某主机最近启动的游戏，供下次一键快速打开。 */
+    suspend fun setRecentStreamApp(profileId: String, appId: Int, appName: String) {
+        context.appDataStore.edit { prefs ->
+            val current = runCatching {
+                json.decodeFromString<MutableMap<String, RecentStreamApp>>(prefs[recentStreamAppsKey] ?: "{}")
+            }.getOrDefault(mutableMapOf())
+            current[profileId] = RecentStreamApp(appId, appName)
+            prefs[recentStreamAppsKey] = json.encodeToString(current)
+        }
     }
 
     suspend fun save(profile: ConnectionProfile) {
@@ -323,5 +368,29 @@ class ConnectionRepository(private val context: Context) {
 
     suspend fun setStreamFloatingBall(enabled: Boolean) {
         context.appDataStore.edit { prefs -> prefs[streamFloatingBallKey] = enabled }
+    }
+
+    suspend fun setPhysicalKeyboard(enabled: Boolean) {
+        context.appDataStore.edit { prefs -> prefs[physicalKeyboardKey] = enabled }
+    }
+
+    suspend fun setPhysicalGamepad(enabled: Boolean) {
+        context.appDataStore.edit { prefs -> prefs[physicalGamepadKey] = enabled }
+    }
+
+    suspend fun setPhysicalDebugOverlay(enabled: Boolean) {
+        context.appDataStore.edit { prefs -> prefs[physicalDebugOverlayKey] = enabled }
+    }
+
+    suspend fun setMcpEnabled(enabled: Boolean) {
+        context.appDataStore.edit { prefs -> prefs[mcpEnabledKey] = enabled }
+    }
+
+    suspend fun setMcpPort(port: Int) {
+        context.appDataStore.edit { prefs -> prefs[mcpPortKey] = port.coerceIn(1024, 65535) }
+    }
+
+    suspend fun setMcpToken(token: String) {
+        context.appDataStore.edit { prefs -> prefs[mcpTokenKey] = token }
     }
 }

@@ -139,7 +139,9 @@ class SshViewModel : ViewModel() {
      * 两者同步更新后字号按新列数反推，画面立即匹配，无需断开重连。
      */
     fun resizeTerminal(cols: Int, rows: Int = currentRows) {
-        val safeCols = cols.coerceIn(20, 160)
+        // 列数范围必须与 terminalColumnsFor() 及 TerminalTab 的字号反推保持一致（12..240）。
+        // 旧值 20..160 会导致切宽度占比时网格列数与渲染字号假定的列数不符 → 折行错乱/重叠。
+        val safeCols = cols.coerceIn(12, 240)
         val safeRows = rows.coerceIn(TerminalEmulator.MIN_ROWS, TerminalEmulator.MAX_ROWS)
         if (safeCols == _termCols.value && safeRows == currentRows) return
         synchronized(emulatorLock) {

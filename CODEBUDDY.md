@@ -6,7 +6,7 @@
 
 ## 一句话定位
 
-Android 原生 Material 3 远程控制 App，手机端同时作为 **VNC 客户端 / RDP 客户端 / SSH+SFTP 终端 / Moonlight-Sunshine 游戏串流接收端**。当前版本 **v1.5.2（versionCode 23）**，GPL-3.0-or-later 开源。
+Android 原生 Material 3 远程控制 App，手机端同时作为 **VNC 客户端 / RDP 客户端 / SSH+SFTP 终端 / Moonlight-Sunshine 游戏串流接收端 / SSH MCP 服务端**。当前版本 **v1.5.5fix1（versionCode 28）**，GPL-3.0-or-later 开源。
 
 > 版本命名约定：**bug 修复**用 `x.y.zfixN`（versionCode 递增），**小功能更新**用 `x.y.(z+1)`，**大功能更新**用 `x.(y+1).0`。
 

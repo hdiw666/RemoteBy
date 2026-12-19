@@ -421,9 +421,9 @@
     <string name="about_dialog_section_rdp">Remote Desktop · RDP</string>
     <string name="about_dialog_rdp">Based on the FreeRDP 2.x native core, with NLA/TLS authentication, graphics pipeline, mouse and keyboard input plus a virtual keyboard, unified with the other protocols\' connection management.</string>
     <string name="about_dialog_section_ssh">SSH Terminal / SFTP</string>
-    <string name="about_dialog_ssh">JSch interactive shell with 24-bit colors, built-in Nerd Font for p10k icons, Termux-style virtual keys, multiple tabs and split panes; SFTP for browsing/uploading/downloading/deleting files; plus local/remote forwarding and SOCKS5 dynamic proxy tunnels.</string>
+    <string name="about_dialog_ssh">JSch interactive shell with 24-bit colors, built-in Nerd Font for p10k icons, Termux-style virtual keys, multiple tabs and split panes; SFTP for browsing/uploading/downloading/deleting files; plus local/remote forwarding and SOCKS5 dynamic proxy tunnels. Can also turn the phone into an MCP server so AI clients can run SSH commands and manage files.</string>
     <string name="about_dialog_section_stream">Game Streaming</string>
-    <string name="about_dialog_stream">Built on Moonlight/Sunshine, with customizable virtual buttons and visual drag-and-drop editing, physical key recording, WASD joysticks and a floating ball; configurable FPS/bitrate caps for low-end devices.</string>
+    <string name="about_dialog_stream">Built on Moonlight/Sunshine, with customizable virtual buttons and visual drag-and-drop editing, physical key recording, WASD joysticks and a floating ball; direct OTG/Bluetooth gamepad (sticks/triggers/buttons) and keyboard support with device self-test and live event echo; configurable FPS/bitrate caps for low-end devices.</string>
     <string name="about_dialog_section_features">General Features</string>
     <string name="about_dialog_features">Three UI themes (MD3 / Fluid / Classic Android), dynamic color, light and dark modes, phone/tablet adaptive layout, bilingual UI, developer logs and diagnostics. All data stays on your device in DataStore and is never uploaded.</string>
     <string name="about_dialog_license">License: GPL-3.0-or-later (includes GPLv3 components such as AVNC and moonlight-common-c)</string>
@@ -440,4 +440,61 @@
     <string name="settings_terminal_rows">Visible Rows</string>
     <string name="settings_terminal_rows_value">%1$d lines</string>
     <string name="settings_terminal_rows_hint">How many lines stay on screen at once. Increase to fully show multi-line output like fastfetch (scroll up for history), at the cost of longer scrolling. Takes effect immediately; no reconnect needed.</string>
+
+    <!-- Physical gamepad and keyboard -->
+    <string name="settings_physical_input">Physical Input Devices</string>
+    <string name="settings_physical_input_desc">Detect and self-test OTG / Bluetooth gamepads and keyboards, tap to open</string>
+    <string name="settings_physical_keyboard">Physical Keyboard</string>
+    <string name="settings_physical_keyboard_desc">During streaming, map physical key presses to remote keys (supports modifiers)</string>
+    <string name="settings_physical_gamepad">Physical Gamepad</string>
+    <string name="settings_physical_gamepad_desc">During streaming, map OTG / Bluetooth gamepads to a virtual Xbox controller</string>
+    <string name="settings_physical_overlay">Physical Input Debug Overlay</string>
+    <string name="settings_physical_overlay_desc">Show detected devices and live key / axis events on top of the stream</string>
+    <string name="physical_overlay_title">Physical Input · %1$d devices</string>
+    <string name="physical_overlay_no_device">No device detected</string>
+    <string name="physical_tag_pad">Gamepad</string>
+    <string name="physical_tag_keyboard">Keyboard</string>
+    <string name="physical_dialog_title">Physical Input Self-Test</string>
+    <string name="physical_dialog_intro">After connecting a gamepad or keyboard, the device list and events below refresh live. If a key echoes here, the system has recognized it; press again during a stream to confirm it reaches the remote host. With no device, tap "Inject Test" to verify the mapping chain.</string>
+    <string name="physical_dialog_devices">Detected Devices (%1$d)</string>
+    <string name="physical_dialog_no_device">No gamepad/keyboard detected. Connect via OTG or Bluetooth, then reopen this dialog.</string>
+    <string name="physical_dialog_events">Recent Events</string>
+    <string name="physical_dialog_no_event">No events yet. Try pressing a key or moving a stick.</string>
+    <string name="physical_dialog_test">Inject Test</string>
+    <string name="stream_recent_label">Last played · tap to continue</string>
+
+    <!-- SSH MCP Server -->
+    <string name="settings_mcp">SSH MCP Server</string>
+    <string name="settings_mcp_desc">Turn your phone into an MCP server so AI clients can run SSH commands and manage files</string>
+    <string name="mcp_dialog_title">SSH MCP Server</string>
+    <string name="mcp_enable">Enable Server</string>
+    <string name="mcp_enable_desc">Runs in background; LAN AI clients can connect</string>
+    <string name="mcp_server_url">Server URL</string>
+    <string name="mcp_token">Access Token (Bearer Token)</string>
+    <string name="mcp_token_hint">Clients must send this token in the Authorization header</string>
+    <string name="mcp_port">Listen Port</string>
+    <string name="mcp_status_running">Server running</string>
+    <string name="mcp_status_stopped">Server stopped</string>
+    <string name="mcp_status_sessions">Active sessions: %1$d</string>
+    <string name="mcp_start">Start Server</string>
+    <string name="mcp_stop">Stop Server</string>
+    <string name="mcp_copy_url">Copy URL</string>
+    <string name="mcp_copy_token">Copy Token</string>
+    <string name="mcp_regenerate_token">Regenerate Token</string>
+    <string name="mcp_copied">Copied to clipboard</string>
+    <string name="mcp_client_config">Client Config (Streamable HTTP)</string>
+    <string name="mcp_client_config_hint">Add the JSON below to your Claude Desktop / Cursor MCP config, replacing the token and address</string>
+    <string name="mcp_tools_title">Available Tools</string>
+    <string name="mcp_tools_hint">SSH exec: ssh_list_profiles / ssh_connect / ssh_exec / ssh_disconnect; SFTP: sftp_list / read / write / mkdir / delete / rename; sessions: ssh_list_sessions</string>
+    <string name="mcp_security_note">Security: the server listens on the LAN only. A leaked token equals remote host access. Do not enable on public networks; stop it when done.</string>
+    <string name="mcp_notification_channel">SSH MCP Server</string>
+    <string name="mcp_notification_channel_desc">MCP server persistent notification</string>
+    <string name="mcp_notification_title">SSH MCP Server Running</string>
+    <string name="mcp_notification_text">LAN AI clients can connect on port %1$d</string>
+    <string name="mcp_notification_stop">Stop Server</string>
+    <string name="mcp_no_profiles">No SSH connections saved yet. Add an SSH connection on the home screen first.</string>
+    <string name="mcp_sessions_title">Active Sessions</string>
+    <string name="mcp_sessions_empty">No active sessions</string>
+    <string name="mcp_disconnect_all">Disconnect All</string>
+    <string name="mcp_config_template">{&#10;  "mcpServers": {&#10;    "remoteby": {&#10;      "url": "http://HOSTPORT/mcp",&#10;      "headers": { "Authorization": "Bearer TOKEN_PLACEHOLDER" }&#10;    }&#10;  }&#10;}</string>
 </resources>

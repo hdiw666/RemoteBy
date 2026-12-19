@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Article
@@ -41,12 +42,14 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -69,8 +72,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,6 +84,9 @@ import com.remoteby.app.R
 import com.remoteby.app.data.AppSettings
 import com.remoteby.app.data.ConnectionRepository
 import com.remoteby.app.data.GameKeyPresets
+import com.remoteby.app.input.PhysicalInputManager
+import com.remoteby.app.mcp.McpForegroundService
+import com.remoteby.app.mcp.McpRuntime
 import com.remoteby.app.util.L10n
 import com.remoteby.app.ui.components.Responsive
 import com.remoteby.app.ui.theme.ManualThemes
@@ -169,6 +177,8 @@ fun SettingsScreen(
     var showClearLogConfirm by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showUiModeDialog by remember { mutableStateOf(false) }
+    var showPhysicalInputDialog by remember { mutableStateOf(false) }
+    var showMcpDialog by remember { mutableStateOf(false) }
 
     // 自动更新检测
     var checking by remember { mutableStateOf(false) }
@@ -429,6 +439,14 @@ fun SettingsScreen(
                                             modifier = Modifier.clickable { showSplitRatioDialog = true }
                                         )
                                     }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text(stringResource(R.string.settings_mcp)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_mcp_desc)) },
+                                            leadingContent = { Icon(Icons.Default.Code, contentDescription = null) },
+                                            modifier = Modifier.clickable { showMcpDialog = true }
+                                        )
+                                    }
                                     item { SectionLabel(stringResource(R.string.section_advanced)) }
                                     item {
                                         ListItem(
@@ -620,6 +638,40 @@ fun SettingsScreen(
                                             }
                                         )
                                     }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text(stringResource(R.string.settings_physical_input)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_physical_input_desc)) },
+                                            leadingContent = { Icon(Icons.Default.Usb, contentDescription = null) },
+                                            modifier = Modifier.clickable { showPhysicalInputDialog = true }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text(stringResource(R.string.settings_physical_keyboard)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_physical_keyboard_desc)) },
+                                            leadingContent = { Icon(Icons.Default.Keyboard, contentDescription = null) },
+                                            trailingContent = {
+                                                Switch(
+                                                    checked = settings.physicalKeyboard,
+                                                    onCheckedChange = { scope.launch { repository.setPhysicalKeyboard(it) } }
+                                                )
+                                            }
+                                        )
+                                    }
+                                    item {
+                                        ListItem(
+                                            headlineContent = { Text(stringResource(R.string.settings_physical_gamepad)) },
+                                            supportingContent = { Text(stringResource(R.string.settings_physical_gamepad_desc)) },
+                                            leadingContent = { Icon(Icons.Default.SportsEsports, contentDescription = null) },
+                                            trailingContent = {
+                                                Switch(
+                                                    checked = settings.physicalGamepad,
+                                                    onCheckedChange = { scope.launch { repository.setPhysicalGamepad(it) } }
+                                                )
+                                            }
+                                        )
+                                    }
                                     item { SectionLabel(stringResource(R.string.section_advanced)) }
                                     item {
                                         ListItem(
@@ -655,6 +707,19 @@ fun SettingsScreen(
                                                     Switch(
                                                         checked = settings.streamDebugLog,
                                                         onCheckedChange = { scope.launch { repository.setStreamDebugLog(it) } }
+                                                    )
+                                                }
+                                            )
+                                        }
+                                        item {
+                                            ListItem(
+                                                headlineContent = { Text(stringResource(R.string.settings_physical_overlay)) },
+                                                supportingContent = { Text(stringResource(R.string.settings_physical_overlay_desc)) },
+                                                leadingContent = { Icon(Icons.Default.Article, contentDescription = null) },
+                                                trailingContent = {
+                                                    Switch(
+                                                        checked = settings.physicalDebugOverlay,
+                                                        onCheckedChange = { scope.launch { repository.setPhysicalDebugOverlay(it) } }
                                                     )
                                                 }
                                             )
@@ -843,6 +908,24 @@ fun SettingsScreen(
             onSelect = { scope.launch { repository.setUiMode(it) } },
             onDismiss = { showUiModeDialog = false },
             footer = stringResource(R.string.settings_ui_mode_footer)
+        )
+    }
+
+    if (showPhysicalInputDialog) {
+        PhysicalInputDialog(
+            onDismiss = { showPhysicalInputDialog = false },
+            keyboardEnabled = settings.physicalKeyboard,
+            gamepadEnabled = settings.physicalGamepad,
+            onToggleKeyboard = { scope.launch { repository.setPhysicalKeyboard(it) } },
+            onToggleGamepad = { scope.launch { repository.setPhysicalGamepad(it) } }
+        )
+    }
+
+    if (showMcpDialog) {
+        McpDialog(
+            onDismiss = { showMcpDialog = false },
+            settings = settings,
+            repository = repository
         )
     }
 
@@ -1199,6 +1282,264 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+/**
+ * 实体输入自检对话框：列出系统识别到的手柄/键盘，并实时回显按键/轴事件。
+ * 没有设备时也能通过"注入测试"验证映射链路是否打通。
+ */
+@Composable
+private fun PhysicalInputDialog(
+    onDismiss: () -> Unit,
+    keyboardEnabled: Boolean,
+    gamepadEnabled: Boolean,
+    onToggleKeyboard: (Boolean) -> Unit,
+    onToggleGamepad: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val devices by PhysicalInputManager.devices.collectAsStateWithLifecycle(initialValue = emptyList())
+    val echoes by PhysicalInputManager.echoes.collectAsStateWithLifecycle(initialValue = emptyList())
+    androidx.compose.runtime.LaunchedEffect(Unit) { PhysicalInputManager.refreshDevices(context) }
+    val recent = remember(echoes) { echoes.takeLast(8).asReversed() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.physical_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.physical_dialog_intro), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = keyboardEnabled, onCheckedChange = onToggleKeyboard)
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.settings_physical_keyboard), style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = gamepadEnabled, onCheckedChange = onToggleGamepad)
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.settings_physical_gamepad), style = MaterialTheme.typography.bodyMedium)
+                }
+
+                Text(stringResource(R.string.physical_dialog_devices, devices.size), style = MaterialTheme.typography.labelLarge)
+                if (devices.isEmpty()) {
+                    Text(stringResource(R.string.physical_dialog_no_device), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+                } else {
+                    devices.forEach { d ->
+                        val tags = buildList {
+                            if (d.gamepad) add(stringResource(R.string.physical_tag_pad))
+                            if (d.keyboard) add(stringResource(R.string.physical_tag_keyboard))
+                        }.joinToString("/")
+                        Text("• ${d.name} [$tags]", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                Text(stringResource(R.string.physical_dialog_events), style = MaterialTheme.typography.labelLarge)
+                if (recent.isEmpty()) {
+                    Text(stringResource(R.string.physical_dialog_no_event), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    recent.forEach { e ->
+                        Text("${e.source} · ${e.name} · ${e.detail}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                PhysicalInputManager.refreshDevices(context)
+                PhysicalInputManager.injectTest()
+            }) { Text(stringResource(R.string.physical_dialog_test)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        }
+    )
+}
+
+/** 获取局域网 IPv4 地址（用于展示 MCP 访问地址）。 */
+private fun localIpAddress(): String {
+    try {
+        val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+        while (interfaces.hasMoreElements()) {
+            val ni = interfaces.nextElement()
+            if (!ni.isUp || ni.isLoopback || ni.isVirtual) continue
+            val addrs = ni.inetAddresses
+            while (addrs.hasMoreElements()) {
+                val a = addrs.nextElement()
+                if (!a.isLoopbackAddress && a is java.net.Inet4Address && a.isSiteLocalAddress) {
+                    return a.hostAddress ?: ""
+                }
+            }
+        }
+    } catch (_: Exception) {}
+    return "127.0.0.1"
+}
+
+/**
+ * SSH MCP 服务控制面板：启停服务、端口/令牌配置、访问地址与客户端配置复制、
+ * 活动会话管理。令牌首次进入时自动生成并持久化。
+ */
+@Composable
+private fun McpDialog(
+    onDismiss: () -> Unit,
+    settings: AppSettings,
+    repository: ConnectionRepository
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+
+    var token by remember { mutableStateOf(settings.mcpToken) }
+    var portText by remember { mutableStateOf(settings.mcpPort.toString()) }
+    var toast by remember { mutableStateOf("") }
+
+    val running by McpRuntime.running.collectAsStateWithLifecycle()
+    val sessionsVersion = remember { mutableStateOf(0) }
+    val sessions = remember(sessionsVersion.value) { McpRuntime.sessionInfos() }
+    val ip = remember { localIpAddress() }
+    val url = "http://$ip:${portText.toIntOrNull() ?: settings.mcpPort}"
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (token.isBlank()) {
+            val t = java.util.UUID.randomUUID().toString().replace("-", "") +
+                java.util.UUID.randomUUID().toString().take(8)
+            repository.setMcpToken(t)
+            token = t
+        }
+        McpRuntime.commandTimeoutSec = settings.sshTimeoutSec
+        McpRuntime.keepAliveSec = settings.sshKeepAliveSec
+    }
+
+    fun copy(text: String, label: String) {
+        clipboard.setText(AnnotatedString(text))
+        toast = label
+    }
+
+    val config = stringResource(R.string.mcp_config_template)
+        .replace("HOSTPORT", "$ip:${portText.toIntOrNull() ?: settings.mcpPort}")
+        .replace("TOKEN_PLACEHOLDER", token)
+    val copiedLabel = stringResource(R.string.mcp_copied)
+    val copyUrlLabel = stringResource(R.string.mcp_copy_url)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.mcp_dialog_title)) },
+        text = {
+            androidx.compose.foundation.rememberScrollState().let { scroll ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // 状态
+                    Text(
+                        text = stringResource(if (running) R.string.mcp_status_running else R.string.mcp_status_stopped),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // 开关
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(
+                            checked = settings.mcpEnabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch { repository.setMcpEnabled(enabled) }
+                            }
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text(stringResource(R.string.mcp_enable), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(stringResource(R.string.mcp_enable_desc), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    // 端口
+                    androidx.compose.material3.OutlinedTextField(
+                        value = portText,
+                        onValueChange = { v ->
+                            portText = v.filter { it.isDigit() }.take(5)
+                            v.toIntOrNull()?.let { scope.launch { repository.setMcpPort(it) } }
+                        },
+                        label = { Text(stringResource(R.string.mcp_port)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // 访问地址
+                    Text(stringResource(R.string.mcp_server_url), style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(url, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { copy(url, copiedLabel) }) {
+                            Text(copyUrlLabel)
+                        }
+                    }
+
+                    // 令牌
+                    Text(stringResource(R.string.mcp_token), style = MaterialTheme.typography.labelLarge)
+                    Text(token, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.mcp_token_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row {
+                        TextButton(onClick = { copy(token, copiedLabel) }) {
+                            Text(stringResource(R.string.mcp_copy_token))
+                        }
+                        TextButton(onClick = {
+                            val t = java.util.UUID.randomUUID().toString().replace("-", "") +
+                                java.util.UUID.randomUUID().toString().take(8)
+                            scope.launch { repository.setMcpToken(t) }
+                            token = t
+                        }) {
+                            Text(stringResource(R.string.mcp_regenerate_token))
+                        }
+                    }
+
+                    // 客户端配置
+                    Text(stringResource(R.string.mcp_client_config), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.mcp_client_config_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(config, style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    TextButton(onClick = { copy(config, copiedLabel) }) {
+                        Text(copyUrlLabel)
+                    }
+
+                    // 工具列表
+                    Text(stringResource(R.string.mcp_tools_title), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.mcp_tools_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    // 活动会话
+                    Text(stringResource(R.string.mcp_sessions_title), style = MaterialTheme.typography.labelLarge)
+                    if (sessions.isEmpty()) {
+                        Text(stringResource(R.string.mcp_sessions_empty), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        sessions.forEach { s ->
+                            Text("• ${s.name} (${s.username}@${s.host}:${s.port}) [${s.id}]",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = {
+                            McpRuntime.disconnectAllSessions()
+                            sessionsVersion.value++
+                        }) { Text(stringResource(R.string.mcp_disconnect_all)) }
+                    }
+
+                    // 安全提示
+                    Text(stringResource(R.string.mcp_security_note), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+
+                    if (toast.isNotBlank()) {
+                        Text(toast, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        }
+    )
 }
 
 @Composable
